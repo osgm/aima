@@ -72,13 +72,13 @@ const results = await Promise.all([
     }),
   ),
   runCase("npx(no shell)", () =>
-    spawn("npx", ["-y", "@aitama/mcp@0.0.4"], {
+    spawn("npx", ["-y", "@aitama/mcp@0.0.5"], {
       stdio: ["pipe", "pipe", "pipe"],
       env,
     }),
   ),
   runCase("cmd+/c npx", () =>
-    spawn("cmd.exe", ["/d", "/s", "/c", "npx -y @aitama/mcp@0.0.4"], {
+    spawn("cmd.exe", ["/d", "/s", "/c", "npx -y @aitama/mcp@0.0.5"], {
       stdio: ["pipe", "pipe", "pipe"],
       env,
     }),

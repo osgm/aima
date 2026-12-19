@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-20
+
+### Fixed
+
+- `@aitama/mcp`：将 `@modelcontextprotocol/sdk` **钉死为 1.12.0**（勿用 `^1.12.0` 拉到 1.32+，避免 `server/mcp.js` 子路径在部分安装/镜像下 ESM 解析失败）。
+
 ## [0.0.4] - 2026-12-20
 
 ### Changed
@@ -26,6 +32,7 @@
 - CI：`typecheck`、`test`、`build`。
 - 许可：GPL-2.0（`LICENSE`、`NOTICE`）。
 
-[Unreleased]: https://github.com/osgm/aima/compare/v0.0.4...dev
+[Unreleased]: https://github.com/osgm/aima/compare/v0.0.5...dev
+[0.0.5]: https://github.com/osgm/aima/compare/v0.0.4...v0.0.5
 [0.0.4]: https://github.com/osgm/aima/compare/v0.0.1...v0.0.4
 [0.0.1]: https://github.com/osgm/aima/releases/tag/v0.0.1

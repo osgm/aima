@@ -30,9 +30,13 @@
     "aima:check:versions": "node scripts/release/check-aima-publish-versions.mjs",
     "aima:preflight": "npm run aima:check:versions && npm run build && npm run typecheck && npm run test",
     "aima:pack:dry-run": "npm run build && npm pack --dry-run --prefix packages/at-core && npm pack --dry-run --prefix packages/at-network && npm pack --dry-run --prefix packages/at-mcp",
-    "verify:mcp": "node scripts/verify-mcp-stdio.mjs packages/at-mcp/bin/run.mjs && node scripts/verify-mcp-spawn-win.mjs"
+    "verify:mcp": "node scripts/verify-mcp-stdio.mjs packages/at-mcp/bin/run.mjs && node scripts/verify-mcp-spawn-win.mjs",
+    "verify:mcp:pack": "node scripts/verify-mcp-pack.mjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "@aitama/mcp": "^0.0.5"
   }
 }
