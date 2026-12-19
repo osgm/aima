@@ -1,0 +1,9 @@
+node_modules/
+dist/
+**/dist/
+*.db
+*.db-journal
+.aima/
+.aima-test/
+.env
+.DS_Store

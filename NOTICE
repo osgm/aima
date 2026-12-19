@@ -1,0 +1,11 @@
+aima — AI码 艾玛（AT）
+Copyright (C) 2026 osgm
+
+协同开发 MCP：将多个 AI Agent 端组织为团队，共同完成 Mission。
+
+Project home (GitHub): https://github.com/osgm/aima
+Mirror (Gitee): https://gitee.com/osgm/aima
+
+Dependencies (for example @modelcontextprotocol/sdk, better-sqlite3, zod)
+are distributed under their respective licenses. See node_modules when
+building from source.

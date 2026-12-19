@@ -1,0 +1,56 @@
+import Database from "better-sqlite3";
+import fs from "node:fs";
+import path from "node:path";
+
+export function openDatabase(dataDir: string): Database.Database {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const dbPath = path.join(dataDir, "aima.db");
+  const db = new Database(dbPath);
+  db.pragma("journal_mode = WAL");
+  migrate(db);
+  return db;
+}
+
+function migrate(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS node_profile (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      peer_id TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      roles_json TEXT NOT NULL,
+      tags_json TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS missions (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      intent TEXT NOT NULL,
+      acceptance_json TEXT NOT NULL,
+      state TEXT NOT NULL,
+      lead_peer_id TEXT NOT NULL,
+      plan_version INTEGER NOT NULL DEFAULT 0,
+      repo_ref TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS work_orders (
+      id TEXT PRIMARY KEY,
+      mission_id TEXT NOT NULL REFERENCES missions(id),
+      title TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      assigned_role TEXT,
+      assignee_peer_id TEXT,
+      deps_json TEXT NOT NULL,
+      required_tags_json TEXT NOT NULL,
+      est_tokens INTEGER,
+      status TEXT NOT NULL,
+      result_summary TEXT,
+      branch TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_work_orders_mission ON work_orders(mission_id);
+  `);
+}

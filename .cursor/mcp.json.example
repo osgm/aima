@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "aima-at": {
+      "command": "node",
+      "args": ["${workspaceFolder}/packages/at-mcp/dist/index.js"],
+      "env": {}
+    }
+  }
+}
