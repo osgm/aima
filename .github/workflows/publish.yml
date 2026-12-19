@@ -55,6 +55,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          npm publish --access public --prefix packages/at-core --provenance
-          npm publish --access public --prefix packages/at-network --provenance
-          npm publish --access public --prefix packages/at-mcp --provenance
+          npm publish -w @aima/core --access public --provenance
+          npm publish -w @aima/network --access public --provenance
+          npm publish -w @aima/mcp --access public --provenance

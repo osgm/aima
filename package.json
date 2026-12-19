@@ -1,6 +1,6 @@
 {
   "name": "aima",
-  "private": false,
+  "private": true,
   "version": "0.0.1",
   "license": "GPL-2.0-only",
   "author": "osgm",
