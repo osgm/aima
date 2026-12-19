@@ -58,12 +58,13 @@ npm run build
 
 ### 从 npm 使用（发布后）
 
-**要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aima/mcp` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
+**要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aitama/mcp` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
 
-1. 复制 [`config/mcp.npm.example.json`](./config/mcp.npm.example.json) 内容到：
-   - **项目级**：`<你的项目>/.cursor/mcp.json`，或  
-   - **全局**：`%USERPROFILE%\.cursor\mcp.json`（Windows）/ `~/.cursor/mcp.json`
-2. 将 `@aima/mcp@0.0.1` 改成你要钉住的版本号。
+1. 复制 MCP 配置到 **项目级** `.cursor/mcp.json` 或 **全局** `~/.cursor/mcp.json`：  
+   - **Windows（Cursor 推荐）**：[`config/mcp.npm.windows.example.json`](./config/mcp.npm.windows.example.json)（`cmd /c npx`，避免裸 `npx` 启动失败且无日志）  
+   - **macOS / Linux**：[`config/mcp.npm.example.json`](./config/mcp.npm.example.json)  
+   - **本仓库开发**：[`.cursor/mcp.json.example`](./.cursor/mcp.json.example)（`node` + `packages/at-mcp/bin/run.mjs`）
+2. 默认 `@latest` 跟踪最新版；生产环境可钉版本如 `@aitama/mcp@0.0.1`。
 3. 在 Cursor 设置里启用 MCP 服务器 **aima-at**；Agent 里应能看到 `at_status`、`at_mission_start` 等工具。
 
 **仅本机单机（不配 Hub）**：`env` 可留空或删掉；需要组网时再调 `at_join_network`。
@@ -80,7 +81,9 @@ npm run build
 
 数据与密钥默认写在 **Cursor 启动 MCP 时的当前工作目录** 下 `.aima/`。若希望固定到某个项目目录，可在 `mcp.json` 为该 server 增加 `"cwd": "D:/path/to/your/project"`（路径按本机修改）。
 
-也可全局安装后使用：`npm i -g @aima/mcp`，`"command": "at-mcp"`，`"args": []`。
+也可全局安装后使用：`npm i -g @aitama/mcp`，配置 `"command": "node"`、`"args": ["<npm 全局目录>/node_modules/@aitama/mcp/bin/run.mjs"]`（Windows 上裸 `at-mcp` / `npx` 在部分 Host 下会 ENOENT）。
+
+发布前自检：`npm run verify:mcp`（stdio 握手 + Windows 启动方式）。
 
 数据目录：项目下 `.aima/`（已 gitignore，含 SQLite 与 libp2p 密钥）。
 

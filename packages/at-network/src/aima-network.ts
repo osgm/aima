@@ -18,7 +18,7 @@ import type { Stream } from "@libp2p/interface";
 import { fromString, toString } from "uint8arrays";
 import fs from "node:fs";
 import path from "node:path";
-import type { AimaContext } from "@aima/core";
+import type { AimaContext } from "@aitama/core";
 import {
   AIMA_PROTOCOL_ID,
   type AimaWireMessage,

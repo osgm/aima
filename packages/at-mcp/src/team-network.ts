@@ -1,9 +1,9 @@
-import type { AimaContext, Team, TeamMember } from "@aima/core";
-import type { AimaNetwork } from "@aima/network";
+import type { AimaContext, Team, TeamMember } from "@aitama/core";
+import type { AimaNetwork } from "@aitama/network";
 import type {
   TeamMemberJoinPayload,
   TeamSnapshotPayload,
-} from "@aima/network";
+} from "@aitama/network";
 
 function teamToSnapshot(team: Team): TeamSnapshotPayload {
   return {

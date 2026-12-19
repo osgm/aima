@@ -1,6 +1,6 @@
-import type { AimaContext } from "@aima/core";
-import type { AimaNetwork, HubMissionSnapshot } from "@aima/network";
-import { putHubMission } from "@aima/network";
+import type { AimaContext } from "@aitama/core";
+import type { AimaNetwork, HubMissionSnapshot } from "@aitama/network";
+import { putHubMission } from "@aitama/network";
 
 export function resolveHubUrl(network: AimaNetwork | null): string | undefined {
   return (

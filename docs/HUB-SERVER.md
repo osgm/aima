@@ -8,8 +8,8 @@
 
 | 组件 | 包 / 命令 | 能力 |
 |------|-----------|------|
-| Hub | `npm run dev:hub` · `@aima/hub` | `GET /health`、`PUT /v1/presence`、`GET /v1/peers`、`POST /v1/relays/register`；可选 `AIMA_HUB_TOKEN` |
-| Relay | `npm run dev:relay` · `@aima/relay` | libp2p Circuit Relay v2；`AIMA_HUB_URL` 时自动向 Hub 登记 |
+| Hub | `npm run dev:hub` · `@aitama/hub` | `GET /health`、`PUT /v1/presence`、`GET /v1/peers`、`POST /v1/relays/register`；可选 `AIMA_HUB_TOKEN` |
+| Relay | `npm run dev:relay` · `@aitama/relay` | libp2p Circuit Relay v2；`AIMA_HUB_URL` 时自动向 Hub 登记 |
 | 客户端 | MCP `AIMA_HUB_URL` + `AIMA_AUTO_JOIN_NETWORK` | 启动即登记 Hub；`at_hub_ping`；`shareableAddrs`（配合 `AIMA_PUBLIC_HOST`） |
 | Mission 快照 | `PUT/GET /v1/missions/{id}` | Lead：`at_mission_hub_publish` 或 `AIMA_HUB_AUTO_PUBLISH`；成员：`at_mission_hub_fetch` / `at_mission_get({ hubFallback: true })` |
 | NAT | `autoNAT` + `dcutr` | 配置 Hub 入网时客户端启用打洞（仍依赖 Relay 兜底） |

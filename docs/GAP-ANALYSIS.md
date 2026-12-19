@@ -18,7 +18,7 @@
 | GossipSub / 子协议 | 刻意未做 | 单播 + 文档降级，见 [DESIGN.md](./DESIGN.md) §6 |
 | 应用层签名 | 未做 | 仍依赖 Noise；可选后续 Ed25519 |
 | 测试 | ~60% | 调度/握手/状态机单测；无双进程 E2E |
-| 发布 | 运维 | npm tag / `@aima/mcp` 发布待维护者操作 |
+| 发布 | 运维 | npm tag / `@aitama/mcp` 发布待维护者操作 |
 
 ---
 

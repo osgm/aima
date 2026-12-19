@@ -5,9 +5,9 @@ import type {
   Mission,
   SchedulerPeer,
   WorkOrder,
-} from "@aima/core";
-import { pickPeerForWorkOrderExcluding } from "@aima/core";
-import type { AimaNetwork } from "@aima/network";
+} from "@aitama/core";
+import { pickPeerForWorkOrderExcluding } from "@aitama/core";
+import type { AimaNetwork } from "@aitama/network";
 
 export interface PreflightRow {
   workOrderId: string;

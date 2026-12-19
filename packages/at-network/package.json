@@ -1,6 +1,6 @@
 {
-  "name": "@aima/network",
-  "version": "0.0.1",
+  "name": "@aitama/network",
+  "version": "0.0.4",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",
@@ -31,7 +31,7 @@
     "test": "npm run build && node --test dist/advertise.test.js"
   },
   "dependencies": {
-    "@aima/core": "0.0.1",
+    "@aitama/core": "0.0.4",
     "@libp2p/crypto": "^5.2.1",
     "@libp2p/identify": "^4.1.21",
     "@libp2p/peer-id": "^6.0.19",

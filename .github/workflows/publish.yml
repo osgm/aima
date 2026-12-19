@@ -1,7 +1,7 @@
 # 参照 ada .github/workflows/publish-mcp.yml
 # 仓库 Secret：NPM_TOKEN（与 osgm/ada 同名 secret 填同一 token 即可）
 
-name: Publish @aima packages
+name: Publish @aitama packages
 
 on:
   push:
@@ -49,12 +49,12 @@ jobs:
       - name: Pack dry-run
         run: npm run aima:pack:dry-run
 
-      - name: Publish @aima/core, @aima/network, @aima/mcp
+      - name: Publish @aitama/core, @aitama/network, @aitama/mcp
         if: ${{ github.event_name == 'push' || inputs.dry_run == 'false' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
-          npm publish -w @aima/core --access public --provenance
-          npm publish -w @aima/network --access public --provenance
-          npm publish -w @aima/mcp --access public --provenance
+          npm publish -w @aitama/core --access public --provenance
+          npm publish -w @aitama/network --access public --provenance
+          npm publish -w @aitama/mcp --access public --provenance

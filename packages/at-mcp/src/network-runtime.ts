@@ -1,10 +1,10 @@
 import {
   evaluateDispatchHandshake,
   type AimaContext,
-} from "@aima/core";
-import type { AimaNetwork, AimaWireMessage } from "@aima/network";
-import { getHostLanIps } from "@aima/network";
-import type { WorkOrderResultPacket } from "@aima/core";
+} from "@aitama/core";
+import type { AimaNetwork, AimaWireMessage } from "@aitama/network";
+import { getHostLanIps } from "@aitama/network";
+import type { WorkOrderResultPacket } from "@aitama/core";
 import {
   applyTeamWireMessage,
   sendTeamSyncToPeer,

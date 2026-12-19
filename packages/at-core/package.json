@@ -1,6 +1,6 @@
 {
-  "name": "@aima/core",
-  "version": "0.0.1",
+  "name": "@aitama/core",
+  "version": "0.0.4",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",

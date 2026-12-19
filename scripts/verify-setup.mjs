@@ -1,4 +1,4 @@
-import { createAimaCore } from "@aima/core";
+import { createAimaCore } from "@aitama/core";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -11,4 +11,4 @@ if (remaining <= 0) {
   throw new Error("token budget invalid after setup");
 }
 fs.rmSync(dir, { recursive: true, force: true });
-console.log("aima setup ok (SQLite + @aima/core)");
+console.log("aima setup ok (SQLite + @aitama/core)");

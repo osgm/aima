@@ -1,0 +1,3 @@
+# 复制到 %USERPROFILE%\.npmrc（Windows）或 ~/.npmrc（Mac/Linux）
+# 默认华为云等镜像拉不到 @aitama/* 时必加这一行：
+@aitama:registry=https://registry.npmjs.org/

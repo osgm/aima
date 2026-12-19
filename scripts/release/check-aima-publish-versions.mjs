@@ -1,5 +1,5 @@
 /**
- * 发布 @aima/core → @aima/network → @aima/mcp 前校验版本一致。
+ * 发布 @aitama/core → @aitama/network → @aitama/mcp 前校验版本一致。
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -52,11 +52,11 @@ if (versions.size !== 1) {
 const network = readPackageJson("packages/at-network/package.json");
 const mcp = readPackageJson("packages/at-mcp/package.json");
 const v = [...versions][0];
-if (network.dependencies["@aima/core"] !== v) {
-  console.error(`[aima-publish] network depends on @aima/core@${v}`);
+if (network.dependencies["@aitama/core"] !== v) {
+  console.error(`[aima-publish] network depends on @aitama/core@${v}`);
   process.exit(1);
 }
-if (mcp.dependencies["@aima/core"] !== v || mcp.dependencies["@aima/network"] !== v) {
+if (mcp.dependencies["@aitama/core"] !== v || mcp.dependencies["@aitama/network"] !== v) {
   console.error(`[aima-publish] mcp workspace deps must match ${v}`);
   process.exit(1);
 }

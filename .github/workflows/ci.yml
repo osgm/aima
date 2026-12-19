@@ -16,7 +16,7 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      # 工作区包 types 指向 dist/*.d.ts（未入库）；须先 build 再 typecheck 依赖 @aima/core 的包
+      # 工作区包 types 指向 dist/*.d.ts（未入库）；须先 build 再 typecheck 依赖 @aitama/core 的包
       - run: npm run build
       - run: npm run typecheck
       - run: npm run test

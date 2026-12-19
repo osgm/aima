@@ -3,8 +3,8 @@ import type {
   DispatchHandshakePayload,
   WorkOrderOfferPacket,
   WorkOrderResultPacket,
-} from "@aima/core";
-import type { MemberRole } from "@aima/core";
+} from "@aitama/core";
+import type { MemberRole } from "@aitama/core";
 
 export const AIMA_PROTOCOL_ID = "/aima/1.0.0";
 

@@ -1,5 +1,5 @@
-import type { AimaContext } from "@aima/core";
-import type { AimaNetwork, AimaNetworkStartOptions } from "@aima/network";
+import type { AimaContext } from "@aitama/core";
+import type { AimaNetwork, AimaNetworkStartOptions } from "@aitama/network";
 import { attachNetworkHandlers } from "./network-runtime.js";
 
 export function resolveNetworkEnv(): AimaNetworkStartOptions & { autoJoin: boolean } {

@@ -17,19 +17,20 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@aima/core && npm run build --workspace=@aima/network && npm run build --workspace=@aima/mcp && npm run build --workspace=@aima/hub && npm run build --workspace=@aima/relay",
+    "build": "npm run build --workspace=@aitama/core && npm run build --workspace=@aitama/network && npm run build --workspace=@aitama/mcp && npm run build --workspace=@aitama/hub && npm run build --workspace=@aitama/relay",
     "dev:mcp": "npm run build && node packages/at-mcp/dist/index.js",
-    "dev:hub": "npm run build --workspace=@aima/hub && node packages/at-hub/dist/index.js",
-    "dev:relay": "npm run build --workspace=@aima/relay && node packages/at-relay/dist/index.js",
+    "dev:hub": "npm run build --workspace=@aitama/hub && node packages/at-hub/dist/index.js",
+    "dev:relay": "npm run build --workspace=@aitama/relay && node packages/at-relay/dist/index.js",
     "dev:stack": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-stack.ps1",
-    "test:hub": "npm run test --workspace=@aima/hub",
-    "typecheck": "npm run typecheck --workspace=@aima/core && npm run typecheck --workspace=@aima/network && npm run typecheck --workspace=@aima/mcp && npm run typecheck --workspace=@aima/hub && npm run typecheck --workspace=@aima/relay",
-    "test": "npm run test --workspace=@aima/core && npm run test --workspace=@aima/network && npm run test:hub",
+    "test:hub": "npm run test --workspace=@aitama/hub",
+    "typecheck": "npm run typecheck --workspace=@aitama/core && npm run typecheck --workspace=@aitama/network && npm run typecheck --workspace=@aitama/mcp && npm run typecheck --workspace=@aitama/hub && npm run typecheck --workspace=@aitama/relay",
+    "test": "npm run test --workspace=@aitama/core && npm run test --workspace=@aitama/network && npm run test:hub",
     "setup": "npm install && npm run build && node scripts/verify-setup.mjs",
     "release:push": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/push-remotes.ps1",
     "aima:check:versions": "node scripts/release/check-aima-publish-versions.mjs",
     "aima:preflight": "npm run aima:check:versions && npm run build && npm run typecheck && npm run test",
-    "aima:pack:dry-run": "npm run build && npm pack --dry-run --prefix packages/at-core && npm pack --dry-run --prefix packages/at-network && npm pack --dry-run --prefix packages/at-mcp"
+    "aima:pack:dry-run": "npm run build && npm pack --dry-run --prefix packages/at-core && npm pack --dry-run --prefix packages/at-network && npm pack --dry-run --prefix packages/at-mcp",
+    "verify:mcp": "node scripts/verify-mcp-stdio.mjs packages/at-mcp/bin/run.mjs && node scripts/verify-mcp-spawn-win.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -5,8 +5,8 @@ import {
   type DispatchNetworkOptions,
   assertDispatchAllowed,
   schedulerPeerFromSnapshot,
-} from "@aima/core";
-import type { AimaNetwork, RemotePeerView } from "@aima/network";
+} from "@aitama/core";
+import type { AimaNetwork, RemotePeerView } from "@aitama/network";
 
 export { resolveDispatchNetwork, assertDispatchAllowed };
 export type { DispatchNetworkOptions };

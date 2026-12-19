@@ -4,8 +4,8 @@ import {
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAimaCore, type AimaContext, isAimaError } from "@aima/core";
-import { AimaNetwork, fetchHubHealth, getHubMission } from "@aima/network";
+import { createAimaCore, type AimaContext, isAimaError } from "@aitama/core";
+import { AimaNetwork, fetchHubHealth, getHubMission } from "@aitama/network";
 import {
   maybeAutoPublishMission,
   publishMissionToHub,

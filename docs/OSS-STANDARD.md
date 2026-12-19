@@ -40,7 +40,7 @@
 | `engines.node` ≥ 20 | ✅ | root `package.json` |
 | lockfile 提交 | ✅ | `package-lock.json` |
 | CI：typecheck | ✅ | `.github/workflows/ci.yml` |
-| CI：test | ✅ | `@aima/core` 调度单测 |
+| CI：test | ✅ | `@aitama/core` 调度单测 |
 | CI：build | ✅ | `ci.yml` 与 typecheck/test 同 job |
 | ESLint / Prettier | ⬜ | 可选；`strict` TS 已兜底部分 |
 | 依赖审计 | ⬜ | 建议 CI `npm audit --audit-level=high`（允许阶段性失败） |
@@ -79,7 +79,7 @@
 | 项 | 状态 | 说明 |
 |----|------|------|
 | Git tag + GitHub Release | ⬜ | 首版 `v0.0.1` + 发布说明 |
-| npm 发布 `@aima/mcp` | ⬜ | 当前 `private` monorepo；发布前改 visibility、bin、`files` 字段 |
+| npm 发布 `@aitama/mcp` | ⬜ | 当前 `private` monorepo；发布前改 visibility、bin、`files` 字段 |
 | Docker 镜像 | ⬜ | 非必须；MCP 多为本机 stdio |
 | Cursor MCP Registry | ⬜ | 可选上架 |
 
@@ -119,7 +119,7 @@
   → mission 状态机测试、MCP-TOOLS.md
 
 阶段 D — 可安装（npm / 版本统一）
-  → 发布 @aima/mcp、semver 与 CHANGELOG 联动
+  → 发布 @aitama/mcp、semver 与 CHANGELOG 联动
 ```
 
 ---

@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aima-at": {
+      "command": "node",
+      "args": ["${workspaceFolder}/packages/at-mcp/dist/index.js"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "AIMA_AUTO_JOIN_NETWORK": "false",
+        "AIMA_HUB_AUTO_PUBLISH": "false"
+      }
+    }
+  }
+}
