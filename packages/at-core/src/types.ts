@@ -70,6 +70,28 @@ export interface NodeProfile {
   tags: string[];
 }
 
+/** Lead → 成员：跨节点工单邀约（M1） */
+export interface WorkOrderOfferPacket {
+  mission: {
+    id: string;
+    title: string;
+    intent: string;
+    acceptance: string[];
+    leadPeerId: string;
+    repoRef: string | null;
+  };
+  workOrder: WorkOrder;
+}
+
+export interface WorkOrderResultPacket {
+  missionId: string;
+  workOrderId: string;
+  summary: string;
+  succeeded: boolean;
+  branch?: string | null;
+  fromPeerId: string;
+}
+
 export interface ApplyPlanResult {
   mission: Mission;
   workOrders: WorkOrder[];

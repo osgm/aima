@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAimaCore } from "@aima/core";
+import { createAimaCore, type AimaContext } from "@aima/core";
+import { AimaNetwork } from "@aima/network";
 import { z } from "zod";
+import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -23,26 +25,135 @@ function jsonText(data: unknown) {
 }
 
 async function main(): Promise<void> {
-  const { missions } = createAimaCore();
+  const ctx: AimaContext = createAimaCore();
+  let network: AimaNetwork | null = null;
+
+  const getNetwork = (): AimaNetwork => {
+    if (!network?.isRunning()) {
+      throw new Error("Network not started; call at_join_network first");
+    }
+    return network;
+  };
+
   const server = new McpServer({
     name: "aima-at",
-    version: "0.0.1",
+    version: "0.1.0",
   });
 
   server.tool(
     "at_status",
-    "本节点与当前阶段能力（M0：本地 Lead/成员一体）",
+    "本节点、组网与阶段（M1：局域网）",
     {},
     async () => {
-      const node = missions.getOrCreateNodeProfile();
+      const node = ctx.missions.getOrCreateNodeProfile();
       return jsonText({
-        phase: "M0",
+        phase: network?.isRunning() ? "M1" : "M0",
         peerId: node.peerId,
         displayName: node.displayName,
         roles: node.roles,
         tags: node.tags,
-        network: { connectedPeers: 0, hub: false },
+        network: {
+          running: network?.isRunning() ?? false,
+          listen: network?.getListenAddresses() ?? [],
+          connectedPeers: network?.listPeers().length ?? 0,
+          hub: false,
+        },
+        teams: ctx.teams.listTeamIdsForPeer(node.peerId),
       });
+    },
+  );
+
+  server.tool(
+    "at_join_network",
+    "启动 libp2p（mDNS 局域网发现）",
+    { enableMdns: z.boolean().optional() },
+    async ({ enableMdns }) => {
+      if (!network) {
+        network = new AimaNetwork(ctx, ctx.dataDir);
+        attachNetworkHandlers(ctx, network);
+      }
+      if (network.isRunning()) {
+        return jsonText({
+          already: true,
+          peerId: network.getPeerId(),
+          listen: network.getListenAddresses(),
+        });
+      }
+      const info = await network.start({ enableMdns: enableMdns ?? true });
+      return jsonText(info);
+    },
+  );
+
+  server.tool(
+    "at_leave_network",
+    "停止 libp2p",
+    {},
+    async () => {
+      if (network?.isRunning()) {
+        await network.stop();
+      }
+      return jsonText({ stopped: true });
+    },
+  );
+
+  server.tool(
+    "at_list_peers",
+    "局域网已发现的 AT 节点",
+    {},
+    async () => jsonText({ peers: network?.listPeers() ?? [] }),
+  );
+
+  server.tool(
+    "at_team_create",
+    "创建 AI 团队",
+    { name: z.string() },
+    async ({ name }) => {
+      const team = ctx.teams.createTeam(name);
+      const node = ctx.missions.getOrCreateNodeProfile();
+      ctx.teams.joinTeam(team.id, node.peerId, node.displayName);
+      return jsonText({ team, hint: "分享 inviteCode 给队友 at_team_join" });
+    },
+  );
+
+  server.tool(
+    "at_team_join",
+    "加入团队（inviteCode 或 teamId）",
+    {
+      inviteCode: z.string().optional(),
+      teamId: z.string().optional(),
+    },
+    async ({ inviteCode, teamId }) => {
+      const node = ctx.missions.getOrCreateNodeProfile();
+      if (inviteCode) {
+        const result = ctx.teams.joinByInviteCode(
+          inviteCode,
+          node.peerId,
+          node.displayName,
+        );
+        return jsonText(result);
+      }
+      if (teamId) {
+        const member = ctx.teams.joinTeam(
+          teamId,
+          node.peerId,
+          node.displayName,
+        );
+        return jsonText({ team: ctx.teams.getTeam(teamId), member });
+      }
+      throw new Error("Provide inviteCode or teamId");
+    },
+  );
+
+  server.tool(
+    "at_team_roster",
+    "团队成员（本地登记 + 在线节点）",
+    { teamId: z.string() },
+    async ({ teamId }) => {
+      const members = ctx.teams.listMembers(teamId);
+      const online = (network?.listPeers() ?? []).filter((p) =>
+        p.teamIds.includes(teamId),
+      );
+      return jsonText({ teamId, members, onlinePeers: online });
     },
   );
 
@@ -50,17 +161,17 @@ async function main(): Promise<void> {
     "at_mission_start",
     "开启新 Mission，本机为 Lead",
     {
-      intent: z.string().describe("要完成的一件事"),
+      intent: z.string(),
       title: z.string().optional(),
-      acceptance: z.array(z.string()).optional().describe("验收条件"),
-      repoRef: z.string().optional().describe("仓库引用或路径"),
+      acceptance: z.array(z.string()).optional(),
+      repoRef: z.string().optional(),
     },
-    async ({ intent, title, acceptance, repoRef }) => {
-      const mission = missions.startMission({
-        intent,
-        title,
-        acceptance,
-        repoRef: repoRef ?? null,
+    async (args) => {
+      const mission = ctx.missions.startMission({
+        intent: args.intent,
+        title: args.title,
+        acceptance: args.acceptance,
+        repoRef: args.repoRef ?? null,
       });
       return jsonText({ mission });
     },
@@ -68,68 +179,117 @@ async function main(): Promise<void> {
 
   server.tool(
     "at_mission_apply_plan",
-    "写入工单板 DAG（由 Host Agent/LLM 生成后提交，不在 AT 内调用模型）",
+    "写入工单板 DAG（Host LLM 生成 JSON）",
     {
       missionId: z.string(),
       workOrders: z.array(workOrderInputSchema),
     },
-    async ({ missionId, workOrders }) => {
-      const result = missions.applyPlan(missionId, workOrders);
-      return jsonText(result);
-    },
+    async ({ missionId, workOrders }) =>
+      jsonText(ctx.missions.applyPlan(missionId, workOrders)),
   );
 
   server.tool(
     "at_mission_dispatch",
-    "将依赖已满足的工单指派给本机成员（M0 本地闭环）",
+    "将就绪工单指派给本机",
     { missionId: z.string() },
-    async ({ missionId }) => {
-      const result = missions.dispatchLocal(missionId);
-      return jsonText(result);
+    async ({ missionId }) =>
+      jsonText(ctx.missions.dispatchLocal(missionId)),
+  );
+
+  server.tool(
+    "at_work_order_offer",
+    "Lead：向远程成员邀约工单（须已 at_join_network）",
+    {
+      workOrderId: z.string(),
+      peerId: z.string(),
+    },
+    async ({ workOrderId, peerId }) => {
+      const packet = ctx.missions.prepareRemoteOffer(workOrderId, peerId);
+      const net = getNetwork();
+      await net.send(peerId, { type: "work_order_offer", payload: packet });
+      return jsonText({ sent: true, packet });
+    },
+  );
+
+  server.tool(
+    "at_work_order_inbox",
+    "待接受的远程工单邀约",
+    {},
+    async () => jsonText({ offers: ctx.missions.listInboundOffers() }),
+  );
+
+  server.tool(
+    "at_work_order_accept",
+    "接受邀约工单",
+    { workOrderId: z.string() },
+    async ({ workOrderId }) => {
+      const wo = ctx.missions.acceptInboundOffer(workOrderId);
+      const mission = ctx.missions.getMission(wo.missionId);
+      if (mission && network?.isRunning()) {
+        await network.send(mission.leadPeerId, {
+          type: "work_order_offer_response",
+          payload: { workOrderId, accepted: true },
+        });
+      }
+      return jsonText({ workOrder: wo });
+    },
+  );
+
+  server.tool(
+    "at_work_order_reject",
+    "拒绝邀约工单",
+    { workOrderId: z.string() },
+    async ({ workOrderId }) => {
+      const wo = ctx.missions.rejectInboundOffer(workOrderId);
+      const mission = ctx.missions.getMission(wo.missionId);
+      if (mission && network?.isRunning()) {
+        await network.send(mission.leadPeerId, {
+          type: "work_order_offer_response",
+          payload: { workOrderId, accepted: false },
+        });
+      }
+      return jsonText({ workOrder: wo });
     },
   );
 
   server.tool(
     "at_mission_plan_and_dispatch",
-    "apply_plan + dispatch 合并（须同时传入 workOrders）",
+    "apply_plan + 本机 dispatch",
     {
       missionId: z.string(),
       workOrders: z.array(workOrderInputSchema),
     },
     async ({ missionId, workOrders }) => {
-      missions.applyPlan(missionId, workOrders);
-      const result = missions.dispatchLocal(missionId);
-      return jsonText(result);
+      ctx.missions.applyPlan(missionId, workOrders);
+      return jsonText(ctx.missions.dispatchLocal(missionId));
     },
   );
 
   server.tool(
     "at_mission_get",
-    "Mission 与全部工单状态",
+    "Mission 与工单",
     { missionId: z.string() },
     async ({ missionId }) => {
-      const mission = missions.getMission(missionId);
-      if (!mission) {
-        return jsonText({ error: "mission_not_found", missionId });
-      }
-      const workOrders = missions.listWorkOrdersForMission(missionId);
-      return jsonText({ mission, workOrders });
+      const mission = ctx.missions.getMission(missionId);
+      if (!mission) return jsonText({ error: "mission_not_found", missionId });
+      return jsonText({
+        mission,
+        workOrders: ctx.missions.listWorkOrdersForMission(missionId),
+      });
     },
   );
 
   server.tool(
     "at_work_order_next",
-    "获取下一条待本机执行的 running 工单（若无 accepted 则不会自动创建）",
+    "下一条本机待执行工单 → running",
     { missionId: z.string() },
-    async ({ missionId }) => {
-      const workOrder = missions.nextReadyWorkOrder(missionId);
-      return jsonText({ workOrder });
-    },
+    async ({ missionId }) =>
+      jsonText({ workOrder: ctx.missions.nextReadyWorkOrder(missionId) }),
   );
 
   server.tool(
     "at_work_order_complete",
-    "完成工单；summary 由 Agent 填写（借鉴 agichan：以语义为准）",
+    "完成工单；远程成员会自动回传 Lead",
     {
       workOrderId: z.string(),
       summary: z.string(),
@@ -137,33 +297,40 @@ async function main(): Promise<void> {
       branch: z.string().optional(),
     },
     async ({ workOrderId, summary, succeeded, branch }) => {
-      const result = missions.completeWorkOrder(workOrderId, {
+      const result = ctx.missions.completeWorkOrder(workOrderId, {
         summary,
         succeeded,
         branch: branch ?? null,
       });
+      if (network?.isRunning()) {
+        await notifyLeadOfResult(
+          network,
+          ctx,
+          result.workOrder.missionId,
+          workOrderId,
+          summary,
+          succeeded,
+          branch,
+        );
+      }
       return jsonText(result);
     },
   );
 
   server.tool(
     "at_mission_integrate_done",
-    "Mission 处于 integrating 时标记交付完成",
+    "Mission integrating → done",
     { missionId: z.string() },
-    async ({ missionId }) => {
-      const mission = missions.markMissionDone(missionId);
-      return jsonText({ mission });
-    },
+    async ({ missionId }) =>
+      jsonText({ mission: ctx.missions.markMissionDone(missionId) }),
   );
 
   server.tool(
     "at_mission_cancel",
-    "取消 Mission 及未完成的工单",
+    "取消 Mission",
     { missionId: z.string() },
-    async ({ missionId }) => {
-      const mission = missions.cancelMission(missionId);
-      return jsonText({ mission });
-    },
+    async ({ missionId }) =>
+      jsonText({ mission: ctx.missions.cancelMission(missionId) }),
   );
 
   const transport = new StdioServerTransport();

@@ -4,7 +4,7 @@
 
 ---
 
-## 1. 系统上下文（M0）
+## 1. 系统上下文（M0 / M1）
 
 ```mermaid
 flowchart LR

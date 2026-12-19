@@ -4,6 +4,7 @@ dist/
 *.db
 *.db-journal
 .aima/
+.aima/**/libp2p.key.json
 .aima-test/
 .env
 .DS_Store

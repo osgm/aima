@@ -1,2 +1,7 @@
-/** M1: libp2p mDNS / Relay — stub */
-export const NETWORK_PHASE = "M1-planned" as const;
+export {
+  AIMA_PROTOCOL_ID,
+  type AimaWireMessage,
+  type PresencePayload,
+  type RemotePeerView,
+} from "./messages.js";
+export { AimaNetwork, type MessageHandler } from "./aima-network.js";

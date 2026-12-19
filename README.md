@@ -4,7 +4,7 @@
 
 - **MCP 名称**：AI码 艾玛  
 - **简称**：AT（Aima Team）  
-- **当前阶段**：**M0** — 单机 Mission / 工单板 / SQLite，无 P2P。
+- **当前阶段**：**M1** — Mission / 工单板 + **libp2p mDNS** 局域网组队与远程工单邀约。
 - **许可**：GPL-2.0（见 [LICENSE](./LICENSE)）
 
 ## 源码
@@ -34,10 +34,16 @@ npm run build
 
 ### Agent 典型流程
 
-1. `at_mission_start` — 创建 Mission  
-2. 由 Host LLM 生成 `workOrders` JSON → `at_mission_apply_plan` 或 `at_mission_plan_and_dispatch`  
-3. `at_work_order_next` → 在仓库内实现 → `at_work_order_complete`  
-4. 全部成功后 `at_mission_get` 为 `integrating` → `at_mission_integrate_done`  
+**单机（M0）**
+
+1. `at_mission_start` → `at_mission_apply_plan` → `at_mission_dispatch`  
+2. `at_work_order_next` → 实现 → `at_work_order_complete` → `at_mission_integrate_done`  
+
+**局域网小队（M1）**
+
+1. 各端 `at_join_network` → Lead `at_team_create`，队友 `at_team_join`（inviteCode）  
+2. Lead 按上单机流程规划；对远程工单 `at_work_order_offer`  
+3. 队友 `at_work_order_inbox` → `at_work_order_accept` → 执行 → `at_work_order_complete`（自动回传 Lead）  
 
 数据目录：项目下 `.aima/aima.db`（已 gitignore）。
 

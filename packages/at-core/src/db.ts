@@ -52,5 +52,20 @@ function migrate(db: Database.Database): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_work_orders_mission ON work_orders(mission_id);
+
+    CREATE TABLE IF NOT EXISTS teams (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      invite_code TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS team_members (
+      team_id TEXT NOT NULL REFERENCES teams(id),
+      peer_id TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      joined_at TEXT NOT NULL,
+      PRIMARY KEY (team_id, peer_id)
+    );
   `);
 }

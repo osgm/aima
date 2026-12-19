@@ -1,21 +1,28 @@
 export * from "./types.js";
 export { openDatabase } from "./db.js";
 export { MissionService } from "./mission-service.js";
+export { TeamService } from "./team-service.js";
+export type { Team, TeamMember } from "./team-service.js";
 
 import path from "node:path";
 import { openDatabase } from "./db.js";
 import { MissionService } from "./mission-service.js";
+import { TeamService } from "./team-service.js";
 
-export function createAimaCore(options?: { dataDir?: string }): {
+export interface AimaContext {
   db: ReturnType<typeof openDatabase>;
   missions: MissionService;
+  teams: TeamService;
   dataDir: string;
-} {
+}
+
+export function createAimaCore(options?: { dataDir?: string }): AimaContext {
   const dataDir =
     options?.dataDir ??
     path.join(process.cwd(), ".aima");
   const db = openDatabase(dataDir);
   const missions = new MissionService(db);
+  const teams = new TeamService(db);
   missions.getOrCreateNodeProfile();
-  return { db, missions, dataDir };
+  return { db, missions, teams, dataDir };
 }

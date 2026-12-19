@@ -9,6 +9,8 @@ import type {
   WorkOrder,
   WorkOrderInput,
   WorkOrderKind,
+  WorkOrderOfferPacket,
+  WorkOrderResultPacket,
   WorkOrderStatus,
 } from "./types.js";
 
@@ -20,7 +22,7 @@ const TERMINAL_WO: WorkOrderStatus[] = [
 
 const WO_TRANSITIONS: Record<WorkOrderStatus, WorkOrderStatus[]> = {
   planned: ["offered", "accepted", "cancelled"],
-  offered: ["accepted", "cancelled"],
+  offered: ["accepted", "cancelled", "succeeded", "failed"],
   accepted: ["running", "cancelled"],
   running: ["succeeded", "failed", "cancelled"],
   succeeded: [],
@@ -72,6 +74,22 @@ export class MissionService {
         JSON.stringify(profile.roles),
         JSON.stringify(profile.tags),
       );
+    return profile;
+  }
+
+  /** libp2p 启动后绑定节点身份 */
+  bindNetworkPeerId(peerId: string, displayName?: string): NodeProfile {
+    const current = this.getOrCreateNodeProfile();
+    const profile: NodeProfile = {
+      ...current,
+      peerId,
+      displayName: displayName ?? current.displayName,
+    };
+    this.db
+      .prepare(
+        `UPDATE node_profile SET peer_id = ?, display_name = ? WHERE id = 1`,
+      )
+      .run(profile.peerId, profile.displayName);
     return profile;
   }
 
@@ -179,6 +197,7 @@ export class MissionService {
     for (const wo of orders) {
       if (wo.status !== "planned" && wo.status !== "failed") continue;
       if (!depsSatisfied(wo, orders)) continue;
+      if (wo.assigneePeerId && wo.assigneePeerId !== node.peerId) continue;
 
       const next: WorkOrder = {
         ...wo,
@@ -224,7 +243,7 @@ export class MissionService {
     params: { summary: string; succeeded: boolean; branch?: string | null },
   ): { workOrder: WorkOrder; mission: Mission } {
     const wo = this.getWorkOrderOrThrow(workOrderId);
-  const node = this.getOrCreateNodeProfile();
+    const node = this.getOrCreateNodeProfile();
     if (wo.assigneePeerId !== node.peerId) {
       throw new Error("Only assignee can complete this work order");
     }
@@ -259,6 +278,145 @@ export class MissionService {
 
   listWorkOrdersForMission(missionId: string): WorkOrder[] {
     return this.listWorkOrders(missionId);
+  }
+
+  listInboundOffers(): WorkOrder[] {
+    const node = this.getOrCreateNodeProfile();
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM work_orders WHERE assignee_peer_id = ? AND status = 'offered' ORDER BY updated_at DESC`,
+      )
+      .all(node.peerId) as Record<string, unknown>[];
+    return rows.map(mapWorkOrder);
+  }
+
+  /** Lead：将工单标记为已邀约指定成员，并生成网络载荷 */
+  prepareRemoteOffer(
+    workOrderId: string,
+    targetPeerId: string,
+  ): WorkOrderOfferPacket {
+    const node = this.getOrCreateNodeProfile();
+    const wo = this.getWorkOrderOrThrow(workOrderId);
+    const mission = this.getMissionOrThrow(wo.missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new Error("Only Lead can offer work orders to remote peers");
+    }
+    const orders = this.listWorkOrders(wo.missionId);
+    if (!depsSatisfied(wo, orders)) {
+      throw new Error("Dependencies not satisfied for work order");
+    }
+    if (wo.status !== "planned" && wo.status !== "failed") {
+      throw new Error(`Cannot offer work order in status ${wo.status}`);
+    }
+    const offered: WorkOrder = {
+      ...wo,
+      status: "offered",
+      assigneePeerId: targetPeerId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.transitionWorkOrder(wo.status, offered);
+    this.updateMission({
+      ...mission,
+      state: "executing",
+      updatedAt: new Date().toISOString(),
+    });
+    return {
+      mission: {
+        id: mission.id,
+        title: mission.title,
+        intent: mission.intent,
+        acceptance: mission.acceptance,
+        leadPeerId: mission.leadPeerId,
+        repoRef: mission.repoRef,
+      },
+      workOrder: offered,
+    };
+  }
+
+  receiveRemoteOffer(packet: WorkOrderOfferPacket): WorkOrder {
+    const node = this.getOrCreateNodeProfile();
+    if (packet.workOrder.assigneePeerId !== node.peerId) {
+      throw new Error("Offer not addressed to this node");
+    }
+    this.upsertMissionFromRemote(packet.mission);
+    const existing = this.loadWorkOrder(packet.workOrder.id);
+    if (existing) {
+      if (existing.status !== "offered") {
+        throw new Error(`Work order ${existing.id} already exists as ${existing.status}`);
+      }
+      return existing;
+    }
+    const inbound: WorkOrder = {
+      ...packet.workOrder,
+      status: "offered",
+      assigneePeerId: node.peerId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.insertWorkOrder(inbound);
+    return inbound;
+  }
+
+  acceptInboundOffer(workOrderId: string): WorkOrder {
+    const node = this.getOrCreateNodeProfile();
+    const wo = this.getWorkOrderOrThrow(workOrderId);
+    if (wo.assigneePeerId !== node.peerId) {
+      throw new Error("Not your work order");
+    }
+    if (wo.status !== "offered") {
+      throw new Error(`Cannot accept from status ${wo.status}`);
+    }
+    return this.setWorkOrderStatus(wo, "accepted");
+  }
+
+  rejectInboundOffer(workOrderId: string): WorkOrder {
+    const node = this.getOrCreateNodeProfile();
+    const wo = this.getWorkOrderOrThrow(workOrderId);
+    if (wo.assigneePeerId !== node.peerId) {
+      throw new Error("Not your work order");
+    }
+    if (wo.status !== "offered") {
+      throw new Error(`Cannot reject from status ${wo.status}`);
+    }
+    return this.setWorkOrderStatus(wo, "cancelled");
+  }
+
+  applyRemoteResult(packet: WorkOrderResultPacket): WorkOrder {
+    const node = this.getOrCreateNodeProfile();
+    const wo = this.getWorkOrderOrThrow(packet.workOrderId);
+    const mission = this.getMissionOrThrow(packet.missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new Error("Only Lead can apply remote results");
+    }
+    const nextStatus: WorkOrderStatus = packet.succeeded
+      ? "succeeded"
+      : "failed";
+    const updated: WorkOrder = {
+      ...wo,
+      status: nextStatus,
+      resultSummary: packet.summary,
+      branch: packet.branch ?? wo.branch,
+      assigneePeerId: packet.fromPeerId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.transitionWorkOrder(wo.status, updated);
+    const orders = this.listWorkOrders(packet.missionId);
+    this.refreshMissionState(packet.missionId, orders);
+    return updated;
+  }
+
+  handleRemoteOfferRejected(workOrderId: string): WorkOrder {
+    const wo = this.getWorkOrderOrThrow(workOrderId);
+    if (wo.status !== "offered") {
+      return wo;
+    }
+    const reset: WorkOrder = {
+      ...wo,
+      status: "planned",
+      assigneePeerId: null,
+      updatedAt: new Date().toISOString(),
+    };
+    this.transitionWorkOrder(wo.status, reset);
+    return reset;
   }
 
   cancelMission(missionId: string): Mission {
@@ -355,6 +513,27 @@ export class MissionService {
     const w = this.loadWorkOrder(id);
     if (!w) throw new Error(`Work order not found: ${id}`);
     return w;
+  }
+
+  private upsertMissionFromRemote(
+    snapshot: WorkOrderOfferPacket["mission"],
+  ): void {
+    const existing = this.loadMission(snapshot.id);
+    if (existing) return;
+    const now = new Date().toISOString();
+    const mission: Mission = {
+      id: snapshot.id,
+      title: snapshot.title,
+      intent: snapshot.intent,
+      acceptance: snapshot.acceptance,
+      state: "executing",
+      leadPeerId: snapshot.leadPeerId,
+      planVersion: 1,
+      repoRef: snapshot.repoRef,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.insertMission(mission);
   }
 
   private insertMission(m: Mission): void {

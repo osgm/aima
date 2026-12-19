@@ -1,0 +1,202 @@
+import { createLibp2p, type Libp2p } from "libp2p";
+import { tcp } from "@libp2p/tcp";
+import { noise } from "@libp2p/noise";
+import { yamux } from "@libp2p/yamux";
+import { mdns } from "@libp2p/mdns";
+import { identify } from "@libp2p/identify";
+import { peerIdFromString } from "@libp2p/peer-id";
+import {
+  generateKeyPair,
+  privateKeyFromProtobuf,
+  privateKeyToProtobuf,
+} from "@libp2p/crypto/keys";
+import type { PrivateKey } from "@libp2p/interface";
+import type { Stream } from "@libp2p/interface";
+import { fromString, toString } from "uint8arrays";
+import fs from "node:fs";
+import path from "node:path";
+import type { AimaContext } from "@aima/core";
+import {
+  AIMA_PROTOCOL_ID,
+  type AimaWireMessage,
+  type PresencePayload,
+  type RemotePeerView,
+} from "./messages.js";
+
+export type MessageHandler = (msg: AimaWireMessage, fromPeerId: string) => void;
+
+export class AimaNetwork {
+  private libp2p: Libp2p | null = null;
+  private readonly peers = new Map<string, RemotePeerView>();
+  private handler: MessageHandler | null = null;
+  private presenceProvider: (() => PresencePayload) | null = null;
+
+  constructor(
+    private readonly ctx: AimaContext,
+    private readonly dataDir: string,
+  ) {}
+
+  isRunning(): boolean {
+    return this.libp2p !== null;
+  }
+
+  getPeerId(): string | null {
+    return this.libp2p?.peerId.toString() ?? null;
+  }
+
+  getListenAddresses(): string[] {
+    if (!this.libp2p) return [];
+    return this.libp2p.getMultiaddrs().map((a) => a.toString());
+  }
+
+  onMessage(handler: MessageHandler): void {
+    this.handler = handler;
+  }
+
+  setPresenceProvider(fn: () => PresencePayload): void {
+    this.presenceProvider = fn;
+  }
+
+  listPeers(): RemotePeerView[] {
+    const self = this.getPeerId();
+    return [...this.peers.values()].filter((p) => p.peerId !== self);
+  }
+
+  async start(options?: { enableMdns?: boolean }): Promise<{
+    peerId: string;
+    listen: string[];
+  }> {
+    if (this.libp2p) {
+      throw new Error("Network already started");
+    }
+
+    const privateKey = await this.loadOrCreatePrivateKey();
+    const enableMdns = options?.enableMdns ?? true;
+
+    const libp2p = await createLibp2p({
+      privateKey,
+      addresses: { listen: ["/ip4/0.0.0.0/tcp/0"] },
+      transports: [tcp()],
+      connectionEncrypters: [noise()],
+      streamMuxers: [yamux()],
+      peerDiscovery: enableMdns ? [mdns()] : [],
+      services: {
+        identify: identify(),
+      },
+    });
+
+    await libp2p.handle(AIMA_PROTOCOL_ID, (stream, connection) => {
+      const remote = connection.remotePeer.toString();
+      void this.readLoop(stream, remote).catch(() => {});
+    });
+
+    libp2p.addEventListener("peer:connect", (evt) => {
+      const remote = evt.detail.toString();
+      void this.sendPresenceTo(remote).catch(() => {});
+    });
+
+    libp2p.addEventListener("peer:disconnect", (evt) => {
+      const id = evt.detail.toString();
+      const prev = this.peers.get(id);
+      if (prev) {
+        this.peers.set(id, {
+          ...prev,
+          online: false,
+          lastSeen: new Date().toISOString(),
+        });
+      }
+    });
+
+    this.libp2p = libp2p;
+
+    const peerIdStr = libp2p.peerId.toString();
+    this.ctx.missions.bindNetworkPeerId(peerIdStr);
+
+    return {
+      peerId: peerIdStr,
+      listen: this.getListenAddresses(),
+    };
+  }
+
+  async stop(): Promise<void> {
+    if (!this.libp2p) return;
+    await this.libp2p.stop();
+    this.libp2p = null;
+  }
+
+  async send(peerIdStr: string, message: AimaWireMessage): Promise<void> {
+    if (!this.libp2p) throw new Error("Network not started");
+    const stream = await this.libp2p.dialProtocol(peerIdFromString(peerIdStr), [
+      AIMA_PROTOCOL_ID,
+    ]);
+    await this.writeMessage(stream, message);
+    await stream.close();
+  }
+
+  async sendPresenceTo(peerIdStr: string): Promise<void> {
+    if (!this.presenceProvider) return;
+    await this.send(peerIdStr, {
+      type: "presence",
+      payload: this.presenceProvider(),
+    });
+  }
+
+  private async readLoop(stream: Stream, remotePeerId: string): Promise<void> {
+    let buffer = "";
+    for await (const chunk of stream) {
+      const buf =
+        typeof chunk === "object" && chunk !== null && "subarray" in chunk
+          ? (chunk as Uint8Array).subarray()
+          : new Uint8Array(chunk as ArrayLike<number>);
+      buffer += toString(buf);
+      let idx: number;
+      while ((idx = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line) continue;
+        const msg = JSON.parse(line) as AimaWireMessage;
+        if (msg.type === "presence") {
+          this.peers.set(remotePeerId, {
+            ...msg.payload,
+            online: true,
+            lastSeen: new Date().toISOString(),
+          });
+        }
+        this.handler?.(msg, remotePeerId);
+      }
+    }
+  }
+
+  private async writeMessage(
+    stream: Stream,
+    message: AimaWireMessage,
+  ): Promise<void> {
+    const line = `${JSON.stringify(message)}\n`;
+    stream.send(fromString(line));
+    while (stream.writableNeedsDrain) {
+      await new Promise<void>((resolve) => {
+        stream.addEventListener("drain", () => resolve(), { once: true });
+      });
+    }
+  }
+
+  private async loadOrCreatePrivateKey(): Promise<PrivateKey> {
+    const keyPath = path.join(this.dataDir, "libp2p.key.json");
+    if (fs.existsSync(keyPath)) {
+      const raw = JSON.parse(fs.readFileSync(keyPath, "utf8")) as {
+        privKey: string;
+      };
+      return privateKeyFromProtobuf(fromString(raw.privKey, "base64"));
+    }
+    const key = await generateKeyPair("Ed25519");
+    const priv = privateKeyToProtobuf(key);
+    fs.writeFileSync(
+      keyPath,
+      JSON.stringify({
+        privKey: Buffer.from(priv).toString("base64"),
+      }),
+      "utf8",
+    );
+    return key;
+  }
+}
