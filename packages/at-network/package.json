@@ -24,6 +24,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "pack:dry-run": "npm run build && npm pack --dry-run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test dist/advertise.test.js"
   },

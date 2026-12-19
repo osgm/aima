@@ -64,6 +64,43 @@ git push gitee v0.0.1
 
 ## CI
 
-GitHub Actions：`.github/workflows/ci.yml` — `npm ci` + `npm run typecheck` + `npm run test`。
+GitHub Actions：`.github/workflows/ci.yml` — `npm ci` → `npm run build` → `typecheck` → `test`。
 
 Gitee 可在仓库 **流水线** 中配置相同命令（可选）。
+
+## npm 发布（参照 [ada](https://github.com/osgm/ada)）
+
+发布包（顺序固定）：`@aima/core` → `@aima/network` → `@aima/mcp`（`0.0.1` 起，三包 **version 必须相同**）。
+
+### 一次性：配置 GitHub Secret
+
+与 **ada 仓库相同**：在 GitHub **osgm/aima** → Settings → Secrets and variables → Actions → 新建 **`NPM_TOKEN`**，值填与 **osgm/ada** 已配置的 `NPM_TOKEN` **同一条** automation/granular token（需具备 `@aima` scope 的 publish 权限；**勿**把 token 写入仓库文件）。
+
+### 本地预检（不发布）
+
+```powershell
+npm run aima:preflight
+npm run aima:pack:dry-run
+```
+
+### 自动发布（推荐）
+
+1.  bump 三包 `package.json` 的 `version`（保持一致）  
+2. 提交并打 tag：`git tag v0.0.2` → `git push origin v0.0.2`  
+3. Actions **Publish @aima packages** 会跑 `aima:preflight`、dry-run pack，然后用 `NPM_TOKEN` 执行 `npm publish --provenance`
+
+### 手动触发
+
+Actions → **Publish @aima packages** → Run workflow：`dry_run=false` 才会真发；默认 `dry_run=true` 仅预检。
+
+### 本地手动发布（维护者）
+
+```powershell
+npm login   # 或使用 NODE_AUTH_TOKEN 环境变量
+npm run aima:preflight
+cd packages/at-core && npm publish --access public
+cd ../at-network && npm publish --access public
+cd ../at-mcp && npm publish --access public
+```
+
+Hub/Relay（`@aima/hub`、`@aima/relay`）当前 **未** 纳入 npm 发布；仍从源码 `npm run dev:hub` / `dev:relay` 部署。

@@ -1,0 +1,60 @@
+# 参照 ada .github/workflows/publish-mcp.yml
+# 仓库 Secret：NPM_TOKEN（与 osgm/ada 同名 secret 填同一 token 即可）
+
+name: Publish @aima packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = preflight + pack only (no npm publish)"
+        required: false
+        default: "true"
+        type: choice
+        options:
+          - "true"
+          - "false"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Align package metadata
+        run: |
+          npm pkg fix --prefix packages/at-core || true
+          npm pkg fix --prefix packages/at-network || true
+          npm pkg fix --prefix packages/at-mcp || true
+
+      - name: AIMa publish preflight
+        run: npm run aima:preflight
+
+      - name: Pack dry-run
+        run: npm run aima:pack:dry-run
+
+      - name: Publish @aima/core, @aima/network, @aima/mcp
+        if: ${{ github.event_name == 'push' || inputs.dry_run == 'false' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          npm publish --access public --prefix packages/at-core --provenance
+          npm publish --access public --prefix packages/at-network --provenance
+          npm publish --access public --prefix packages/at-mcp --provenance

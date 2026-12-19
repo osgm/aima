@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "aima-at": {
+      "command": "npx",
+      "args": ["-y", "@aima/mcp@0.0.1"],
+      "env": {
+        "AIMA_HUB_URL": "",
+        "AIMA_AUTO_JOIN_NETWORK": "false",
+        "AIMA_HUB_AUTO_PUBLISH": "false"
+      }
+    }
+  }
+}

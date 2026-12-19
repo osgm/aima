@@ -56,6 +56,32 @@ npm run build
 
 在 Cursor 中复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`，启用 **aima-at**。
 
+### 从 npm 使用（发布后）
+
+**要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aima/mcp` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
+
+1. 复制 [`config/mcp.npm.example.json`](./config/mcp.npm.example.json) 内容到：
+   - **项目级**：`<你的项目>/.cursor/mcp.json`，或  
+   - **全局**：`%USERPROFILE%\.cursor\mcp.json`（Windows）/ `~/.cursor/mcp.json`
+2. 将 `@aima/mcp@0.0.1` 改成你要钉住的版本号。
+3. 在 Cursor 设置里启用 MCP 服务器 **aima-at**；Agent 里应能看到 `at_status`、`at_mission_start` 等工具。
+
+**仅本机单机（不配 Hub）**：`env` 可留空或删掉；需要组网时再调 `at_join_network`。
+
+**连团队 Hub（跨网）**：在 `env` 中设置例如：
+
+```json
+"AIMA_HUB_URL": "https://hub.你的域名",
+"AIMA_AUTO_JOIN_NETWORK": "true",
+"AIMA_PUBLIC_HOST": "你的公网或局域网入口 IP",
+"AIMA_HUB_TOKEN": "与 Hub 相同的 Bearer（若启用）",
+"AIMA_HUB_AUTO_PUBLISH": "true"
+```
+
+数据与密钥默认写在 **Cursor 启动 MCP 时的当前工作目录** 下 `.aima/`。若希望固定到某个项目目录，可在 `mcp.json` 为该 server 增加 `"cwd": "D:/path/to/your/project"`（路径按本机修改）。
+
+也可全局安装后使用：`npm i -g @aima/mcp`，`"command": "at-mcp"`，`"args": []`。
+
 数据目录：项目下 `.aima/`（已 gitignore，含 SQLite 与 libp2p 密钥）。
 
 ### Agent 典型流程
