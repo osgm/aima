@@ -19,6 +19,7 @@ import type { AimaContext } from "@aima/core";
 import {
   AIMA_PROTOCOL_ID,
   type AimaWireMessage,
+  type CapabilityPayload,
   type PresencePayload,
   type RemotePeerView,
 } from "./messages.js";
@@ -30,6 +31,8 @@ export class AimaNetwork {
   private readonly peers = new Map<string, RemotePeerView>();
   private handler: MessageHandler | null = null;
   private presenceProvider: (() => PresencePayload) | null = null;
+  private capabilityProvider: (() => CapabilityPayload) | null = null;
+  private gossipTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly ctx: AimaContext,
@@ -55,6 +58,10 @@ export class AimaNetwork {
 
   setPresenceProvider(fn: () => PresencePayload): void {
     this.presenceProvider = fn;
+  }
+
+  setCapabilityProvider(fn: () => CapabilityPayload): void {
+    this.capabilityProvider = fn;
   }
 
   listPeers(): RemotePeerView[] {
@@ -93,6 +100,7 @@ export class AimaNetwork {
     libp2p.addEventListener("peer:connect", (evt) => {
       const remote = evt.detail.toString();
       void this.sendPresenceTo(remote).catch(() => {});
+      void this.sendCapabilityTo(remote).catch(() => {});
     });
 
     libp2p.addEventListener("peer:disconnect", (evt) => {
@@ -112,6 +120,10 @@ export class AimaNetwork {
     const peerIdStr = libp2p.peerId.toString();
     this.ctx.missions.bindNetworkPeerId(peerIdStr);
 
+    this.gossipTimer = setInterval(() => {
+      void this.gossipCapabilities().catch(() => {});
+    }, 25_000);
+
     return {
       peerId: peerIdStr,
       listen: this.getListenAddresses(),
@@ -119,6 +131,10 @@ export class AimaNetwork {
   }
 
   async stop(): Promise<void> {
+    if (this.gossipTimer) {
+      clearInterval(this.gossipTimer);
+      this.gossipTimer = null;
+    }
     if (!this.libp2p) return;
     await this.libp2p.stop();
     this.libp2p = null;
@@ -141,6 +157,23 @@ export class AimaNetwork {
     });
   }
 
+  async sendCapabilityTo(peerIdStr: string): Promise<void> {
+    if (!this.capabilityProvider) return;
+    await this.send(peerIdStr, {
+      type: "capability",
+      payload: this.capabilityProvider(),
+    });
+  }
+
+  async gossipCapabilities(): Promise<void> {
+    if (!this.libp2p || !this.capabilityProvider) return;
+    const peers = this.listPeers();
+    for (const p of peers) {
+      if (!p.online) continue;
+      await this.sendCapabilityTo(p.peerId);
+    }
+  }
+
   private async readLoop(stream: Stream, remotePeerId: string): Promise<void> {
     let buffer = "";
     for await (const chunk of stream) {
@@ -156,8 +189,19 @@ export class AimaNetwork {
         if (!line) continue;
         const msg = JSON.parse(line) as AimaWireMessage;
         if (msg.type === "presence") {
-          this.peers.set(remotePeerId, {
+          this.mergePeer(remotePeerId, {
             ...msg.payload,
+            online: true,
+            lastSeen: new Date().toISOString(),
+          });
+        }
+        if (msg.type === "capability") {
+          this.mergePeer(remotePeerId, {
+            peerId: msg.payload.peerId,
+            maxConcurrent: msg.payload.maxConcurrent,
+            activeCount: msg.payload.activeCount,
+            tokenRemaining: msg.payload.tokenRemaining,
+            acceptWorkOrders: msg.payload.acceptWorkOrders,
             online: true,
             lastSeen: new Date().toISOString(),
           });
@@ -178,6 +222,27 @@ export class AimaNetwork {
         stream.addEventListener("drain", () => resolve(), { once: true });
       });
     }
+  }
+
+  private mergePeer(
+    peerId: string,
+    patch: Partial<RemotePeerView> & { peerId?: string },
+  ): void {
+    const prev = this.peers.get(peerId);
+    const base: RemotePeerView = prev ?? {
+      peerId,
+      displayName: "unknown",
+      roles: [],
+      tags: [],
+      teamIds: [],
+      online: true,
+      lastSeen: new Date().toISOString(),
+    };
+    this.peers.set(peerId, {
+      ...base,
+      ...patch,
+      peerId: patch.peerId ?? base.peerId,
+    });
   }
 
   private async loadOrCreatePrivateKey(): Promise<PrivateKey> {

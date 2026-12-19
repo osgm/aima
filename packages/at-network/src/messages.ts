@@ -14,8 +14,18 @@ export interface PresencePayload {
   teamIds: string[];
 }
 
+/** M2 Gossip：成员负载与接单意愿（周期性广播） */
+export interface CapabilityPayload {
+  peerId: string;
+  maxConcurrent: number;
+  activeCount: number;
+  tokenRemaining: number;
+  acceptWorkOrders: "manual" | "auto";
+}
+
 export type AimaWireMessage =
   | { type: "presence"; payload: PresencePayload }
+  | { type: "capability"; payload: CapabilityPayload }
   | { type: "work_order_offer"; payload: WorkOrderOfferPacket }
   | {
       type: "work_order_offer_response";
@@ -26,4 +36,8 @@ export type AimaWireMessage =
 export interface RemotePeerView extends PresencePayload {
   online: boolean;
   lastSeen: string;
+  maxConcurrent?: number;
+  activeCount?: number;
+  tokenRemaining?: number;
+  acceptWorkOrders?: "manual" | "auto";
 }

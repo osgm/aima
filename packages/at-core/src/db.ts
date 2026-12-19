@@ -67,5 +67,10 @@ function migrate(db: Database.Database): void {
       joined_at TEXT NOT NULL,
       PRIMARY KEY (team_id, peer_id)
     );
+
+    CREATE TABLE IF NOT EXISTS member_policy (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      policy_json TEXT NOT NULL
+    );
   `);
 }

@@ -13,6 +13,9 @@ import type {
   WorkOrderResultPacket,
   WorkOrderStatus,
 } from "./types.js";
+import type { DispatchChoice, SchedulerPeer } from "./scheduler.js";
+import { planAutoDispatch } from "./scheduler.js";
+import type { MemberPolicy } from "./member-policy.js";
 
 const TERMINAL_WO: WorkOrderStatus[] = [
   "succeeded",
@@ -278,6 +281,69 @@ export class MissionService {
 
   listWorkOrdersForMission(missionId: string): WorkOrder[] {
     return this.listWorkOrders(missionId);
+  }
+
+  countActiveAssignments(peerId: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) as c FROM work_orders
+         WHERE assignee_peer_id = ? AND status IN ('offered','accepted','running')`,
+      )
+      .get(peerId) as { c: number };
+    return row.c;
+  }
+
+  autoDispatchPlan(
+    missionId: string,
+    peers: SchedulerPeer[],
+    leadPolicy: MemberPolicy,
+  ): {
+    choices: DispatchChoice[];
+    localAccepted: WorkOrder[];
+    remoteOffers: { peerId: string; packet: WorkOrderOfferPacket }[];
+  } {
+    const node = this.getOrCreateNodeProfile();
+    const mission = this.getMissionOrThrow(missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new Error("Only Lead can auto-dispatch");
+    }
+    const orders = this.listWorkOrders(missionId);
+    const depsOk = (wo: WorkOrder) => depsSatisfied(wo, orders);
+    const choices = planAutoDispatch(
+      orders,
+      peers,
+      node.peerId,
+      leadPolicy,
+      depsOk,
+    );
+
+    const localAccepted: WorkOrder[] = [];
+    const remoteOffers: { peerId: string; packet: WorkOrderOfferPacket }[] = [];
+
+    for (const choice of choices) {
+      if (choice.peerId === node.peerId) {
+        const wo = this.getWorkOrderOrThrow(choice.workOrderId);
+        const next: WorkOrder = {
+          ...wo,
+          status: "accepted",
+          assigneePeerId: node.peerId,
+          updatedAt: new Date().toISOString(),
+        };
+        this.transitionWorkOrder(wo.status, next);
+        localAccepted.push(next);
+      } else {
+        const packet = this.prepareRemoteOffer(choice.workOrderId, choice.peerId);
+        remoteOffers.push({ peerId: choice.peerId, packet });
+      }
+    }
+
+    this.updateMission({
+      ...mission,
+      state: "executing",
+      updatedAt: new Date().toISOString(),
+    });
+
+    return { choices, localAccepted, remoteOffers };
   }
 
   listInboundOffers(): WorkOrder[] {

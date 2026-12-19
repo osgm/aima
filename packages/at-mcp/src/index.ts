@@ -5,6 +5,7 @@ import { createAimaCore, type AimaContext } from "@aima/core";
 import { AimaNetwork } from "@aima/network";
 import { z } from "zod";
 import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
+import { buildSchedulerPeers } from "./scheduler-bridge.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -37,21 +38,24 @@ async function main(): Promise<void> {
 
   const server = new McpServer({
     name: "aima-at",
-    version: "0.1.0",
+    version: "0.2.0",
   });
 
   server.tool(
     "at_status",
-    "本节点、组网与阶段（M1：局域网）",
+    "本节点、组网、策略与阶段",
     {},
     async () => {
       const node = ctx.missions.getOrCreateNodeProfile();
+      const policy = ctx.policy.getPolicy();
       return jsonText({
-        phase: network?.isRunning() ? "M1" : "M0",
+        phase: network?.isRunning() ? "M2" : "M0",
         peerId: node.peerId,
         displayName: node.displayName,
         roles: node.roles,
         tags: node.tags,
+        memberPolicy: policy,
+        activeAssignments: ctx.missions.countActiveAssignments(node.peerId),
         network: {
           running: network?.isRunning() ?? false,
           listen: network?.getListenAddresses() ?? [],
@@ -101,6 +105,43 @@ async function main(): Promise<void> {
     "局域网已发现的 AT 节点",
     {},
     async () => jsonText({ peers: network?.listPeers() ?? [] }),
+  );
+
+  server.tool(
+    "at_set_member_policy",
+    "成员接单策略与角色/标签",
+    {
+      acceptWorkOrders: z.enum(["manual", "auto"]).optional(),
+      maxConcurrent: z.number().int().min(1).optional(),
+      tokenBudgetPerHour: z.number().int().optional(),
+      trustLan: z.boolean().optional(),
+      trustedPeerIds: z.array(z.string()).optional(),
+      allowShellFromUntrusted: z.boolean().optional(),
+      roles: z
+        .array(
+          z.enum([
+            "architect",
+            "implementer",
+            "reviewer",
+            "qa",
+            "integrator",
+          ]),
+        )
+        .optional(),
+      tags: z.array(z.string()).optional(),
+      displayName: z.string().optional(),
+    },
+    async (patch) => {
+      const { roles, tags, displayName, ...policyPatch } = patch;
+      if (displayName) {
+        const node = ctx.missions.getOrCreateNodeProfile();
+        ctx.missions.bindNetworkPeerId(node.peerId, displayName);
+      }
+      ctx.policy.updateProfile(roles, tags);
+      const policy = ctx.policy.setPolicy(policyPatch);
+      const node = ctx.missions.getOrCreateNodeProfile();
+      return jsonText({ policy, profile: node });
+    },
   );
 
   server.tool(
@@ -194,6 +235,32 @@ async function main(): Promise<void> {
     { missionId: z.string() },
     async ({ missionId }) =>
       jsonText(ctx.missions.dispatchLocal(missionId)),
+  );
+
+  server.tool(
+    "at_mission_dispatch_auto",
+    "按角色/标签/负载自动指派（需 at_join_network；可选 teamId 过滤）",
+    {
+      missionId: z.string(),
+      teamId: z.string().optional(),
+    },
+    async ({ missionId, teamId }) => {
+      const net = getNetwork();
+      const peers = buildSchedulerPeers(ctx, net, teamId);
+      const leadPolicy = ctx.policy.getPolicy();
+      const plan = ctx.missions.autoDispatchPlan(
+        missionId,
+        peers,
+        leadPolicy,
+      );
+      for (const remote of plan.remoteOffers) {
+        await net.send(remote.peerId, {
+          type: "work_order_offer",
+          payload: remote.packet,
+        });
+      }
+      return jsonText({ ...plan, peersUsed: peers.length });
+    },
   );
 
   server.tool(
