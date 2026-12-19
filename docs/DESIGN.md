@@ -294,10 +294,12 @@ planning → executing → integrating → done
 1. **组队**：各开发者启动 AT，局域网/互联网发现彼此，`at_team_join` 进入同一 **Team**（或 Lead `at_team_create` 邀请）。
 2. **开 Mission**：用户在 Cursor 描述「我们要做的事」；Agent 调用 `at_mission_start(intent, acceptance, repoRef)`，本机成为 **Lead**。
 3. **团队计划**：Lead 的 Planner（LLM）输出 **Mission DAG**（工单 + 角色 + 依赖 + 验收片段）；可通过 MCP 让人类确认计划。
-4. **指派**：Scheduler 按角色/标签/负载为每条就绪工单选择成员（本机可兼多工单，但受并发限制）。
-5. **协作执行**：对成员发 **WorkOrderOffer**（`/aima/task/1.0.0`）；成员 Policy 确认后，用 stream 同步**最小仓库上下文**；成员侧 Agent 执行并上报 **Progress / Result**。
-6. **合并集成**：Lead 进入 `integrating`：应用补丁、解决冲突、触发 `qa` 工单；未达 `acceptance` 则增量规划新工单。
-7. **交付**：Mission `done`，MCP 返回团队交付摘要（变更列表、日志、未完成风险）；可选保留工单结果供队友 **做种** 复查。
+4. **派发前握手（建议，详见 [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)）**：对候选成员发 **`dispatch_handshake`**，确认 `canAccept`（Policy、并发、仓库/记录空间就绪）；**仅握手通过者**进入调度与正式派单，避免「派出去无法执行」。
+5. **指派**：Scheduler 按角色/标签/负载/网络梯队为每条就绪工单选择成员（本机可兼多工单，但受并发限制）。
+6. **协作执行**：对成员发 **WorkOrderOffer**；成员确认后基于 **`repoRef` + Mission 记录空间** 执行；进度 **Progress**，结束必 **Result**（摘要 + `gitCommit` / `recordSpaceRef` / CID 指针）。
+7. **结果回传与记录**：P2P 传**结果通知**；**权威产物**写入 **Git 仓库或 Mission 记录仓**（push/fetch），避免大结果仅靠链路、丢失难合并。
+8. **合并集成**：Lead 从记录空间 + 主仓分支合并，进入 `integrating`；未达 `acceptance` 则增量规划。
+9. **交付**：Mission `done`；可选工单结果 **做种** 复查。
 
 ```mermaid
 sequenceDiagram
@@ -309,10 +311,13 @@ sequenceDiagram
   U->>A: 团队要做的一件事
   A->>L: at_mission_start
   L->>L: LLM 团队计划 / DAG
+  L->>M: dispatch_handshake（预检）
+  M-->>L: handshake_ack canAccept
   L->>M: WorkOrderOffer
   M->>M: 成员 Agent 执行
-  M->>L: Progress / Result
-  L->>L: integrating 合并
+  M->>M: 写入记录空间 / git push
+  M->>L: work_order_result（指针）
+  L->>L: fetch 记录空间 + integrating
   L->>A: Mission 交付
   A->>U: 协同结果
 ```
@@ -346,9 +351,9 @@ sequenceDiagram
 
 | Protocol | 用途 |
 |----------|------|
-| `/aima/task/1.0.0` | Offer / Accept / Reject |
+| `/aima/task/1.0.0` | 握手、Offer、Result 等 JSON 行（含 `dispatch_handshake`） |
 | `/aima/task/progress/1.0.0` | 进度与心跳 |
-| `/aima/task/payload/1.0.0` | 上下文与结果块传输 |
+| `/aima/task/payload/1.0.0` | 上下文与结果块传输（大块优先 Git/CID） |
 | `/aima/identity/1.0.0` | 可选：交换信任/签名公钥 |
 
 ---
@@ -378,6 +383,8 @@ sequenceDiagram
 | `at_work_order_get` | 单工单详情与日志 |
 | `at_mission_cancel` | 取消 Mission 或未执行工单 |
 | `at_mission_handoff` | 可选：移交 Lead 给其他成员 |
+| `at_dispatch_handshake` | （规划）派发前对单工单+成员握手 |
+| `at_mission_preflight` | （规划）批量握手矩阵，供 `dispatch_auto` 使用 |
 
 **Resources（可选）**：`aima://missions/{missionId}` 供 Host 订阅 Mission 看板摘要。
 
@@ -475,14 +482,18 @@ sequenceDiagram
 aima/
 ├── docs/
 │   ├── DESIGN.md
-│   ├── FLOWS.md           # 流程图（M0 验收序列）
-│   ├── LESSONS.md         # 借鉴映射
+│   ├── DISPATCH-AND-RESULTS.md  # 握手、结果回传、记录空间
+│   ├── GAP-ANALYSIS.md          # 实现缺口
+│   ├── OSS-STANDARD.md        # 开源成熟度
+│   ├── MCP-TOOLS.md           # MCP 工具参考
+│   ├── FLOWS.md
+│   ├── LESSONS.md
 │   └── HUB-SERVER.md
 ├── packages/
 │   ├── at-mcp/            # MCP Server 入口（M0 可用）
 │   ├── at-core/           # DAG、调度、SQLite
-│   ├── at-network/        # libp2p（M1 stub）
-│   └── at-executor/       # 执行适配（M1 stub）
+│   ├── at-network/        # libp2p mDNS / offer 协议
+│   └── at-executor/       # 执行适配（占位，Host Agent 执行）
 ├── .cursor/mcp.json.example
 └── README.md
 ```
@@ -495,7 +506,8 @@ aima/
 |------|------|------|
 | **M0** | 单机「一人团队」：`at_mission_*` + 本机工单闭环（无 P2P） | 同一 Mission 内多工单本地协同 |
 | **M1** | 局域网组队：mDNS + `at_team_*` + 手动工单 offer/accept | 两台电脑同一 Mission 分工 |
-| **M2** | 成员 Gossip + 按角色自动指派 + Member Policy | 小队自动协作完成一件事 |
+| **M2** | 成员 Gossip + 按角色自动指派 + Member Policy + 局域网优先派发 | 小队自动协作完成一件事 |
+| **M2.5** | 派发前握手 + Mission 记录空间 + 结果 Git/指针回传 | 派发可执行；结果可拉取合并 |
 | **M3** | Rendezvous + Relay，远程队友入网 | 跨网 Mission（先 `llm_only` / review） |
 | **M4** | 做种 TTL、CID、Mission 审计日志 | 改派、复查、交付可复现 |
 | **M5** | Rust executor sidecar、性能与沙箱隔离 | 大型 Mission、重 shell 工单 |

@@ -128,4 +128,37 @@ export class TeamService {
       createdAt: row.created_at,
     }));
   }
+
+  /** P2P 同步：插入或更新团队元数据（不修改成员） */
+  upsertTeam(team: Team): Team {
+    this.db
+      .prepare(
+        `INSERT INTO teams (id, name, invite_code, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           invite_code = excluded.invite_code,
+           created_at = excluded.created_at`,
+      )
+      .run(team.id, team.name, team.inviteCode, team.createdAt);
+    return team;
+  }
+
+  /** 远端成员加入名册（要求 team 已 upsert） */
+  applyRemoteMemberJoin(member: TeamMember): TeamMember {
+    if (!this.getTeam(member.teamId)) {
+      throw new Error(`Unknown team ${member.teamId}; sync team first`);
+    }
+    return this.joinTeam(member.teamId, member.peerId, member.displayName);
+  }
+
+  /** 本机所知全部团队 + 成员，用于新连接全量同步 */
+  exportSyncBundle(): { teams: Team[]; members: TeamMember[] } {
+    const teams = this.listTeams();
+    const members: TeamMember[] = [];
+    for (const t of teams) {
+      members.push(...this.listMembers(t.id));
+    }
+    return { teams, members };
+  }
 }

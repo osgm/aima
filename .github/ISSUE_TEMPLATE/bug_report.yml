@@ -1,0 +1,35 @@
+name: Bug 报告
+description: 可复现的错误或与设计不符的行为
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先查看 [GAP-ANALYSIS](https://github.com/osgm/aima/blob/dev/docs/GAP-ANALYSIS.md) 是否已是已知缺口。
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / 提交
+      placeholder: v0.0.1 或 git sha
+  - type: dropdown
+    id: component
+    attributes:
+      label: 组件
+      options:
+        - at-mcp / Cursor MCP
+        - at-core（Mission / 调度）
+        - at-network（libp2p）
+        - 文档
+        - CI / 构建
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 使用的 MCP 工具、单机或双机、期望与实际
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志或截图
+      description: 勿贴 API Key、libp2p 私钥路径内容

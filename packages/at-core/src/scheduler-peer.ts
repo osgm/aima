@@ -27,7 +27,7 @@ export function schedulerPeerFromSnapshot(
     online: snap.online,
     maxConcurrent: snap.maxConcurrent ?? 1,
     activeCount: snap.activeCount ?? 0,
-    tokenRemaining: snap.tokenRemaining ?? 0,
+    tokenRemaining: snap.tokenRemaining ?? 100_000,
     acceptWorkOrders: snap.acceptWorkOrders ?? "manual",
     reach: snap.reach ?? "lan",
     sameSubnet: snap.sameSubnet ?? false,

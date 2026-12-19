@@ -1,4 +1,6 @@
 import type {
+  DispatchHandshakeAckPayload,
+  DispatchHandshakePayload,
   WorkOrderOfferPacket,
   WorkOrderResultPacket,
 } from "@aima/core";
@@ -25,9 +27,43 @@ export interface CapabilityPayload {
   acceptWorkOrders: "manual" | "auto";
 }
 
+export interface TeamSnapshotPayload {
+  id: string;
+  name: string;
+  inviteCode: string;
+  createdAt: string;
+}
+
+export interface TeamMemberJoinPayload {
+  teamId: string;
+  peerId: string;
+  displayName: string;
+  joinedAt: string;
+}
+
 export type AimaWireMessage =
   | { type: "presence"; payload: PresencePayload }
   | { type: "capability"; payload: CapabilityPayload }
+  | { type: "team_announce"; payload: { team: TeamSnapshotPayload } }
+  | {
+      type: "team_sync";
+      payload: {
+        teams: TeamSnapshotPayload[];
+        members: TeamMemberJoinPayload[];
+      };
+    }
+  | { type: "team_member_join"; payload: TeamMemberJoinPayload }
+  | { type: "dispatch_handshake"; payload: DispatchHandshakePayload }
+  | { type: "dispatch_handshake_ack"; payload: DispatchHandshakeAckPayload }
+  | {
+      type: "work_order_progress";
+      payload: {
+        missionId: string;
+        workOrderId: string;
+        message: string;
+        percent?: number;
+      };
+    }
   | { type: "work_order_offer"; payload: WorkOrderOfferPacket }
   | {
       type: "work_order_offer_response";
@@ -50,4 +86,6 @@ export interface RemotePeerView extends PresencePayload {
   remoteIp?: string | null;
   lastRttMs?: number;
   discoveredVia?: "mdns" | "dial";
+  /** 已有 libp2p 连接（相对仅 mDNS 发现） */
+  connected?: boolean;
 }

@@ -10,7 +10,7 @@ import {
   privateKeyFromProtobuf,
   privateKeyToProtobuf,
 } from "@libp2p/crypto/keys";
-import type { PrivateKey } from "@libp2p/interface";
+import type { PeerInfo, PrivateKey } from "@libp2p/interface";
 import type { Stream } from "@libp2p/interface";
 import { fromString, toString } from "uint8arrays";
 import fs from "node:fs";
@@ -39,6 +39,8 @@ export class AimaNetwork {
   private presenceProvider: (() => PresencePayload) | null = null;
   private capabilityProvider: (() => CapabilityPayload) | null = null;
   private gossipTimer: ReturnType<typeof setInterval> | null = null;
+  private onPeerConnectHandler: ((peerId: string) => void | Promise<void>) | null =
+    null;
 
   constructor(
     private readonly ctx: AimaContext,
@@ -68,6 +70,11 @@ export class AimaNetwork {
 
   setCapabilityProvider(fn: () => CapabilityPayload): void {
     this.capabilityProvider = fn;
+  }
+
+  /** 新建立 libp2p 连接后（用于 team 全量同步等） */
+  setOnPeerConnect(fn: (peerId: string) => void | Promise<void>): void {
+    this.onPeerConnectHandler = fn;
   }
 
   listPeers(): RemotePeerView[] {
@@ -110,13 +117,18 @@ export class AimaNetwork {
     libp2p.addEventListener("peer:connect", (evt) => {
       const remote = evt.detail.toString();
       this.refreshPeerReach(remote, "dial");
+      this.mergePeer(remote, { connected: true, online: true });
       void this.sendPresenceTo(remote).catch(() => {});
       void this.sendCapabilityTo(remote).catch(() => {});
+      void this.onPeerConnectHandler?.(remote);
     });
 
     libp2p.addEventListener("peer:discovery", (evt) => {
-      const remote = evt.detail.id.toString();
+      const detail = evt.detail as PeerInfo;
+      const remote = detail.id.toString();
       this.refreshPeerReach(remote, "mdns");
+      this.mergePeer(remote, { connected: false });
+      void this.dialDiscovered(detail).catch(() => {});
     });
 
     libp2p.addEventListener("peer:disconnect", (evt) => {
@@ -126,6 +138,7 @@ export class AimaNetwork {
         this.peers.set(id, {
           ...prev,
           online: false,
+          connected: false,
           lastSeen: new Date().toISOString(),
         });
       }
@@ -190,6 +203,18 @@ export class AimaNetwork {
     });
   }
 
+  private async dialDiscovered(peer: PeerInfo): Promise<void> {
+    if (!this.libp2p) return;
+    const id = peer.id;
+    if (this.libp2p.getConnections(id).length > 0) {
+      this.mergePeer(id.toString(), { connected: true });
+      return;
+    }
+    if (!peer.multiaddrs?.length) return;
+    await this.libp2p.dial(peer.multiaddrs);
+    this.mergePeer(id.toString(), { connected: true, online: true });
+  }
+
   async gossipCapabilities(): Promise<void> {
     if (!this.libp2p || !this.capabilityProvider) return;
     const peers = this.listPeers();
@@ -198,6 +223,8 @@ export class AimaNetwork {
       await this.sendCapabilityTo(p.peerId);
     }
   }
+
+  private static readonly MAX_LINE_BYTES = 256 * 1024;
 
   private async readLoop(stream: Stream, remotePeerId: string): Promise<void> {
     let buffer = "";
@@ -212,6 +239,9 @@ export class AimaNetwork {
         const line = buffer.slice(0, idx).trim();
         buffer = buffer.slice(idx + 1);
         if (!line) continue;
+        if (line.length > AimaNetwork.MAX_LINE_BYTES) {
+          continue;
+        }
         const msg = JSON.parse(line) as AimaWireMessage;
         if (msg.type === "presence") {
           const base = classifyPeerIp(

@@ -1,6 +1,14 @@
-import type { AimaContext } from "@aima/core";
+import {
+  evaluateDispatchHandshake,
+  type AimaContext,
+} from "@aima/core";
 import type { AimaNetwork, AimaWireMessage } from "@aima/network";
 import { getHostLanIps } from "@aima/network";
+import type { WorkOrderResultPacket } from "@aima/core";
+import {
+  applyTeamWireMessage,
+  sendTeamSyncToPeer,
+} from "./team-network.js";
 
 export function attachNetworkHandlers(
   ctx: AimaContext,
@@ -26,10 +34,14 @@ export function attachNetworkHandlers(
       peerId: node.peerId,
       maxConcurrent: policy.maxConcurrent,
       activeCount: ctx.missions.countActiveAssignments(node.peerId),
-      tokenRemaining: policy.tokenBudgetPerHour,
+      tokenRemaining: ctx.policy.getEffectiveTokenRemaining(),
       acceptWorkOrders: policy.acceptWorkOrders,
     };
   });
+
+  network.setOnPeerConnect((peerId) =>
+    sendTeamSyncToPeer(network, ctx, peerId),
+  );
 
   network.onMessage((msg: AimaWireMessage, fromPeerId: string) => {
     void handleMessage(ctx, network, msg, fromPeerId).catch((err) => {
@@ -44,9 +56,45 @@ async function handleMessage(
   msg: AimaWireMessage,
   fromPeerId: string,
 ): Promise<void> {
+  if (
+    msg.type === "team_announce" ||
+    msg.type === "team_sync" ||
+    msg.type === "team_member_join"
+  ) {
+    applyTeamWireMessage(ctx, msg);
+    return;
+  }
+
+  if (msg.type === "dispatch_handshake") {
+    const node = ctx.missions.getOrCreateNodeProfile();
+    const ack = evaluateDispatchHandshake(
+      ctx.missions,
+      ctx.policy,
+      msg.payload,
+      node.peerId,
+    );
+    await network.send(fromPeerId, {
+      type: "dispatch_handshake_ack",
+      payload: ack,
+    });
+    return;
+  }
+
+  if (msg.type === "dispatch_handshake_ack") {
+    ctx.handshakes.recordAck(msg.payload);
+    return;
+  }
+
+  if (msg.type === "work_order_progress") {
+    ctx.missions.recordWorkOrderProgress(
+      msg.payload.workOrderId,
+      msg.payload.message,
+    );
+    return;
+  }
+
   if (msg.type === "work_order_offer") {
     const wo = ctx.missions.receiveRemoteOffer(msg.payload);
-    const policy = ctx.policy.getPolicy();
     const active = ctx.missions.countActiveAssignments(
       ctx.missions.getOrCreateNodeProfile().peerId,
     );
@@ -62,7 +110,12 @@ async function handleMessage(
     return;
   }
   if (msg.type === "work_order_offer_response") {
-    if (!msg.payload.accepted) {
+    if (msg.payload.accepted) {
+      ctx.missions.confirmRemoteOfferAccepted(
+        msg.payload.workOrderId,
+        fromPeerId,
+      );
+    } else {
       ctx.missions.handleRemoteOfferRejected(msg.payload.workOrderId);
     }
     return;
@@ -78,25 +131,14 @@ async function handleMessage(
 export async function notifyLeadOfResult(
   network: AimaNetwork,
   ctx: AimaContext,
-  missionId: string,
-  workOrderId: string,
-  summary: string,
-  succeeded: boolean,
-  branch?: string | null,
+  packet: WorkOrderResultPacket,
 ): Promise<void> {
-  const mission = ctx.missions.getMission(missionId);
+  const mission = ctx.missions.getMission(packet.missionId);
   if (!mission || !network.isRunning()) return;
   const node = ctx.missions.getOrCreateNodeProfile();
   if (mission.leadPeerId === node.peerId) return;
   await network.send(mission.leadPeerId, {
     type: "work_order_result",
-    payload: {
-      missionId,
-      workOrderId,
-      summary,
-      succeeded,
-      branch: branch ?? null,
-      fromPeerId: node.peerId,
-    },
+    payload: packet,
   });
 }

@@ -18,18 +18,26 @@ export {
 } from "./dispatch-options.js";
 export type { DispatchNetworkOptions } from "./dispatch-options.js";
 export { schedulerPeerFromSnapshot } from "./scheduler-peer.js";
+export { HandshakeService, evaluateDispatchHandshake } from "./handshake.js";
+export {
+  writeWorkOrderResultRecord,
+  readWorkOrderResultRecord,
+  defaultRecordSpaceRef,
+} from "./record-space.js";
 
 import path from "node:path";
 import { openDatabase } from "./db.js";
 import { MissionService } from "./mission-service.js";
 import { TeamService } from "./team-service.js";
 import { MemberPolicyService } from "./member-policy.js";
+import { HandshakeService } from "./handshake.js";
 
 export interface AimaContext {
   db: ReturnType<typeof openDatabase>;
   missions: MissionService;
   teams: TeamService;
   policy: MemberPolicyService;
+  handshakes: HandshakeService;
   dataDir: string;
 }
 
@@ -38,10 +46,11 @@ export function createAimaCore(options?: { dataDir?: string }): AimaContext {
     options?.dataDir ??
     path.join(process.cwd(), ".aima");
   const db = openDatabase(dataDir);
-  const missions = new MissionService(db);
+  const missions = new MissionService(db, dataDir);
   const teams = new TeamService(db);
   const policy = new MemberPolicyService(db);
   missions.getOrCreateNodeProfile();
   policy.getPolicy();
-  return { db, missions, teams, policy, dataDir };
+  const handshakes = new HandshakeService();
+  return { db, missions, teams, policy, handshakes, dataDir };
 }

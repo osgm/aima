@@ -6,6 +6,11 @@ import { AimaNetwork } from "@aima/network";
 import { z } from "zod";
 import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
 import {
+  broadcastTeamAnnounce,
+  broadcastTeamMemberJoin,
+} from "./team-network.js";
+import { runMissionPreflight, handshakeRemoteOffer } from "./preflight-bridge.js";
+import {
   buildSchedulerPeers,
   resolveLeadDispatchNet,
   schedulerPeerForRemote,
@@ -28,6 +33,23 @@ function jsonText(data: unknown) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
   };
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isTeamUuid(value: string): boolean {
+  return UUID_RE.test(value.trim());
+}
+
+function resolveTeamFilter(
+  ctx: AimaContext,
+  team?: string,
+): string | undefined {
+  if (!team?.trim()) return undefined;
+  const ref = team.trim();
+  if (isTeamUuid(ref)) return ref;
+  return ctx.teams.findTeamByInvite(ref)?.id ?? ref;
 }
 
 async function main(): Promise<void> {
@@ -74,9 +96,14 @@ async function main(): Promise<void> {
 
   server.tool(
     "at_join_network",
-    "启动 libp2p（mDNS 局域网发现）",
-    { enableMdns: z.boolean().optional() },
-    async ({ enableMdns }) => {
+    "启动 libp2p；join=true 时启用局域网 mDNS 发现（默认 true）",
+    {
+      join: z
+        .boolean()
+        .optional()
+        .describe("是否入网并开启局域网发现，默认 true"),
+    },
+    async ({ join }) => {
       if (!network) {
         network = new AimaNetwork(ctx, ctx.dataDir);
         attachNetworkHandlers(ctx, network);
@@ -88,7 +115,7 @@ async function main(): Promise<void> {
           listen: network.getListenAddresses(),
         });
       }
-      const info = await network.start({ enableMdns: enableMdns ?? true });
+      const info = await network.start({ enableMdns: join ?? true });
       return jsonText(info);
     },
   );
@@ -161,37 +188,58 @@ async function main(): Promise<void> {
     async ({ name }) => {
       const team = ctx.teams.createTeam(name);
       const node = ctx.missions.getOrCreateNodeProfile();
-      ctx.teams.joinTeam(team.id, node.peerId, node.displayName);
-      return jsonText({ team, hint: "分享 inviteCode 给队友 at_team_join" });
+      const member = ctx.teams.joinTeam(team.id, node.peerId, node.displayName);
+      if (network?.isRunning()) {
+        await broadcastTeamAnnounce(network, team);
+        await broadcastTeamMemberJoin(network, member);
+      }
+      return jsonText({
+        team,
+        hint: "队友 at_join_network 后 at_team_join({ team: inviteCode })",
+      });
     },
   );
 
   server.tool(
     "at_team_join",
-    "加入团队（inviteCode 或 teamId）",
+    "加入编组 team=邀请码或 team UUID；不填 team 则不入队（派发时不传 team 等同全网已连接节点）",
     {
-      inviteCode: z.string().optional(),
-      teamId: z.string().optional(),
+      team: z
+        .string()
+        .optional()
+        .describe("邀请码（如 A1B2C3D4）或 team UUID；省略表示仅使用全网调度范围"),
     },
-    async ({ inviteCode, teamId }) => {
+    async ({ team: teamRef }) => {
       const node = ctx.missions.getOrCreateNodeProfile();
-      if (inviteCode) {
-        const result = ctx.teams.joinByInviteCode(
-          inviteCode,
-          node.peerId,
-          node.displayName,
-        );
-        return jsonText(result);
+      if (!teamRef?.trim()) {
+        return jsonText({
+          joined: false,
+          scope: "network",
+          teamIds: ctx.teams.listTeamIdsForPeer(node.peerId),
+          hint:
+            "未指定 team：未加入新编组。at_mission_dispatch_auto 不传 team 时，在全部 connected 节点中选人（不限小队）；要入队请传邀请码或 team UUID。",
+        });
       }
-      if (teamId) {
-        const member = ctx.teams.joinTeam(
-          teamId,
-          node.peerId,
-          node.displayName,
-        );
-        return jsonText({ team: ctx.teams.getTeam(teamId), member });
+      const ref = teamRef.trim();
+      if (isTeamUuid(ref)) {
+        const member = ctx.teams.joinTeam(ref, node.peerId, node.displayName);
+        const team = ctx.teams.getTeam(ref);
+        if (network?.isRunning() && team) {
+          await broadcastTeamAnnounce(network, team);
+          await broadcastTeamMemberJoin(network, member);
+        }
+        return jsonText({ team, member });
       }
-      throw new Error("Provide inviteCode or teamId");
+      const result = ctx.teams.joinByInviteCode(
+        ref,
+        node.peerId,
+        node.displayName,
+      );
+      if (network?.isRunning()) {
+        await broadcastTeamAnnounce(network, result.team);
+        await broadcastTeamMemberJoin(network, result.member);
+      }
+      return jsonText(result);
     },
   );
 
@@ -252,34 +300,138 @@ async function main(): Promise<void> {
     "自动指派：局域网→同网段→（可选）互联网按 linkQuality",
     {
       missionId: z.string(),
-      teamId: z.string().optional(),
+      team: z
+        .string()
+        .optional()
+        .describe("仅在该编组内选人；省略=全部已连接节点（全网）"),
       enableInternet: z
         .boolean()
         .optional()
         .describe("是否启用互联网节点；默认 false 或用策略 enableInternetDispatch"),
+      preflight: z
+        .boolean()
+        .optional()
+        .describe("远程派发前先握手，默认 true"),
     },
-    async ({ missionId, teamId, enableInternet }) => {
+    async ({ missionId, team, enableInternet, preflight }) => {
       const netwk = getNetwork();
+      const teamId = resolveTeamFilter(ctx, team);
       const peers = buildSchedulerPeers(ctx, netwk, teamId);
       const leadPolicy = ctx.policy.getPolicy();
       const dispatchNet = resolveLeadDispatchNet(ctx, enableInternet);
+      const usePreflight = preflight ?? true;
       const plan = ctx.missions.autoDispatchPlan(
         missionId,
         peers,
         leadPolicy,
         dispatchNet,
+        { deferRemoteOffers: usePreflight },
       );
+      const preflightRows = usePreflight
+        ? await runMissionPreflight(ctx, netwk, missionId, plan.remoteOffers)
+        : [];
+      const sent: string[] = [];
+      const skipped: typeof preflightRows = [];
+      if (!usePreflight) {
+        for (const remote of plan.remoteOffers) {
+          if (!remote.packet) continue;
+          await netwk.send(remote.peerId, {
+            type: "work_order_offer",
+            payload: remote.packet,
+          });
+          sent.push(remote.workOrderId);
+        }
+      }
       for (const remote of plan.remoteOffers) {
+        if (!usePreflight) continue;
+        const row = preflightRows.find(
+          (r) =>
+            r.workOrderId === remote.workOrderId && r.peerId === remote.peerId,
+        );
+        if (!row?.canAccept) {
+          if (row) skipped.push(row);
+          continue;
+        }
+        const packet = ctx.missions.prepareRemoteOffer(
+          remote.workOrderId,
+          remote.peerId,
+        );
         await netwk.send(remote.peerId, {
           type: "work_order_offer",
-          payload: remote.packet,
+          payload: packet,
         });
+        sent.push(remote.workOrderId);
       }
       return jsonText({
         ...plan,
         dispatchNet,
         peersUsed: peers.length,
+        preflight: usePreflight ? preflightRows : undefined,
+        skipped,
+        offersSent: sent,
       });
+    },
+  );
+
+  server.tool(
+    "at_mission_preflight",
+    "派发前握手矩阵（不派单）",
+    { missionId: z.string(), team: z.string().optional() },
+    async ({ missionId, team }) => {
+      const netwk = getNetwork();
+      const teamId = resolveTeamFilter(ctx, team);
+      const peers = buildSchedulerPeers(ctx, netwk, teamId);
+      const leadPolicy = ctx.policy.getPolicy();
+      const dispatchNet = resolveLeadDispatchNet(ctx, undefined);
+      const plan = ctx.missions.autoDispatchPlan(
+        missionId,
+        peers,
+        leadPolicy,
+        dispatchNet,
+        { deferRemoteOffers: true },
+      );
+      const rows = await runMissionPreflight(ctx, netwk, missionId, plan.remoteOffers);
+      return jsonText({ localAccepted: plan.localAccepted, preflight: rows });
+    },
+  );
+
+  server.tool(
+    "at_dispatch_handshake",
+    "单工单对单节点握手",
+    {
+      workOrderId: z.string(),
+      peerId: z.string(),
+    },
+    async ({ workOrderId, peerId }) => {
+      const netwk = getNetwork();
+      const wo = ctx.missions.getWorkOrder(workOrderId);
+      if (!wo) throw new Error(`Work order not found: ${workOrderId}`);
+      const mission = ctx.missions.getMission(wo.missionId);
+      if (!mission) throw new Error("Mission not found");
+      const lead = ctx.missions.getOrCreateNodeProfile().peerId;
+      const row = await handshakeRemoteOffer(
+        ctx,
+        netwk,
+        mission,
+        wo,
+        peerId,
+        lead,
+      );
+      return jsonText(row);
+    },
+  );
+
+  server.tool(
+    "at_mission_check_stale",
+    "将长时间无进度的 running/accepted 标为 failed",
+    {
+      missionId: z.string(),
+      staleMinutes: z.number().int().min(1).optional(),
+    },
+    async ({ missionId, staleMinutes }) => {
+      const ms = (staleMinutes ?? 30) * 60_000;
+      const failed = ctx.missions.failStaleWorkOrders(missionId, ms);
+      return jsonText({ failed });
     },
   );
 
@@ -380,29 +532,36 @@ async function main(): Promise<void> {
 
   server.tool(
     "at_work_order_complete",
-    "完成工单；远程成员会自动回传 Lead",
+    "完成工单；写记录空间并回传 Lead",
     {
       workOrderId: z.string(),
       summary: z.string(),
       succeeded: z.boolean(),
       branch: z.string().optional(),
+      gitCommit: z.string().optional(),
+      recordSpaceRef: z.string().optional(),
     },
-    async ({ workOrderId, summary, succeeded, branch }) => {
-      const result = ctx.missions.completeWorkOrder(workOrderId, {
-        summary,
-        succeeded,
-        branch: branch ?? null,
-      });
-      if (network?.isRunning()) {
-        await notifyLeadOfResult(
-          network,
-          ctx,
-          result.workOrder.missionId,
-          workOrderId,
+    async ({
+      workOrderId,
+      summary,
+      succeeded,
+      branch,
+      gitCommit,
+      recordSpaceRef,
+    }) => {
+      const result = ctx.missions.completeWorkOrder(
+        workOrderId,
+        {
           summary,
           succeeded,
-          branch,
-        );
+          branch: branch ?? null,
+          gitCommit: gitCommit ?? null,
+          recordSpaceRef: recordSpaceRef ?? null,
+        },
+        { consumeTokens: (n) => ctx.policy.consumeTokens(n) },
+      );
+      if (network?.isRunning()) {
+        await notifyLeadOfResult(network, ctx, result.resultPacket);
       }
       return jsonText(result);
     },

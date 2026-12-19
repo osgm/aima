@@ -4,6 +4,8 @@ export {
   type PresencePayload,
   type RemotePeerView,
   type PeerReach,
+  type TeamSnapshotPayload,
+  type TeamMemberJoinPayload,
 } from "./messages.js";
 export { AimaNetwork, type MessageHandler } from "./aima-network.js";
 export {

@@ -1,6 +1,6 @@
 {
   "name": "aima",
-  "private": true,
+  "private": false,
   "version": "0.0.1",
   "license": "GPL-2.0-only",
   "author": "osgm",
@@ -20,6 +20,8 @@
     "build": "npm run build --workspace=@aima/core && npm run build --workspace=@aima/network && npm run build --workspace=@aima/mcp",
     "dev:mcp": "npm run build && node packages/at-mcp/dist/index.js",
     "typecheck": "npm run typecheck --workspace=@aima/core && npm run typecheck --workspace=@aima/network && npm run typecheck --workspace=@aima/mcp",
+    "test": "npm run test --workspace=@aima/core",
+    "setup": "npm install && npm run build && node scripts/verify-setup.mjs",
     "release:push": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/push-remotes.ps1"
   },
   "engines": {

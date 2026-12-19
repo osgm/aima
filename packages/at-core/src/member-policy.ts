@@ -12,6 +12,9 @@ export interface MemberPolicy {
   allowShellFromUntrusted: boolean;
   /** Lead 自动派发默认是否启用互联网节点（可被 MCP 参数覆盖） */
   enableInternetDispatch: boolean;
+  /** P3：本小时已消耗（持久化在 policy_json） */
+  tokenUsedInPeriod?: number;
+  tokenPeriodStart?: string;
 }
 
 const DEFAULT_POLICY: MemberPolicy = {
@@ -32,7 +35,11 @@ export class MemberPolicyService {
       .prepare(`SELECT policy_json FROM member_policy WHERE id = 1`)
       .get() as { policy_json: string } | undefined;
     if (!row) {
-      this.setPolicy(DEFAULT_POLICY);
+      this.db
+        .prepare(
+          `INSERT INTO member_policy (id, policy_json) VALUES (1, ?)`,
+        )
+        .run(JSON.stringify(DEFAULT_POLICY));
       return { ...DEFAULT_POLICY };
     }
     return { ...DEFAULT_POLICY, ...JSON.parse(row.policy_json) };
@@ -71,14 +78,78 @@ export class MemberPolicyService {
     if (policy.acceptWorkOrders !== "auto") return false;
     if (activeAssignments >= policy.maxConcurrent) return false;
     if (!this.leadIsTrusted(leadPeerId, policy)) return false;
+    if (!this.peerMayRunShell(leadPeerId) && workOrder.kind === "shell") {
+      return false;
+    }
     if (
-      workOrder.kind === "shell" &&
-      !policy.allowShellFromUntrusted &&
-      !policy.trustedPeerIds.includes(leadPeerId)
+      workOrder.assignedRole &&
+      !this.getRoles().includes(workOrder.assignedRole)
+    ) {
+      return false;
+    }
+    if (
+      workOrder.estTokens != null &&
+      this.getEffectiveTokenRemaining() < workOrder.estTokens
     ) {
       return false;
     }
     return tagsMatch(workOrder.requiredTags, this.getTags());
+  }
+
+  peerMayRunShell(leadPeerId: string): boolean {
+    const policy = this.getPolicy();
+    return kindAllowedForPeer("shell", policy, leadPeerId);
+  }
+
+  getEffectiveTokenRemaining(): number {
+    const policy = this.resetTokenPeriodIfNeeded();
+    const used = policy.tokenUsedInPeriod ?? 0;
+    return Math.max(0, policy.tokenBudgetPerHour - used);
+  }
+
+  consumeTokens(amount: number): void {
+    if (amount <= 0) return;
+    const policy = this.resetTokenPeriodIfNeeded();
+    const used = (policy.tokenUsedInPeriod ?? 0) + amount;
+    this.persistTokenState(used, policy.tokenPeriodStart!);
+  }
+
+  private resetTokenPeriodIfNeeded(): MemberPolicy {
+    const policy = this.getPolicy();
+    const now = Date.now();
+    const start = policy.tokenPeriodStart
+      ? new Date(policy.tokenPeriodStart).getTime()
+      : 0;
+    if (!start || now - start > 3_600_000) {
+      const iso = new Date().toISOString();
+      this.persistTokenState(0, iso);
+      return { ...this.getPolicy(), tokenUsedInPeriod: 0, tokenPeriodStart: iso };
+    }
+    return policy;
+  }
+
+  private persistTokenState(used: number, periodStart: string): void {
+    const base = this.getPolicy();
+    this.db
+      .prepare(
+        `INSERT INTO member_policy (id, policy_json) VALUES (1, ?)
+         ON CONFLICT(id) DO UPDATE SET policy_json = excluded.policy_json`,
+      )
+      .run(
+        JSON.stringify({
+          ...base,
+          tokenUsedInPeriod: used,
+          tokenPeriodStart: periodStart,
+        }),
+      );
+  }
+
+  private getRoles(): MemberRole[] {
+    const row = this.db
+      .prepare(`SELECT roles_json FROM node_profile WHERE id = 1`)
+      .get() as { roles_json: string } | undefined;
+    if (!row) return [];
+    return JSON.parse(row.roles_json) as MemberRole[];
   }
 
   leadIsTrusted(leadPeerId: string, policy = this.getPolicy()): boolean {

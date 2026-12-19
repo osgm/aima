@@ -1,0 +1,27 @@
+name: 功能建议
+description: 与 Mission / 团队协同相关的新能力
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        建议对照 [路线图 M0–M5](https://github.com/osgm/aima/blob/dev/docs/DESIGN.md#十二分阶段实施路线)。
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的用户问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案（可含 MCP 工具名、协议字段）
+  - type: dropdown
+    id: phase
+    attributes:
+      label: 建议阶段
+      options:
+        - P0 联调阻断修复
+        - M2.5 握手 / 记录空间
+        - M3+ 跨网 / Hub
+        - 开源工程 / 文档

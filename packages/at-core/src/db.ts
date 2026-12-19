@@ -72,5 +72,28 @@ function migrate(db: Database.Database): void {
       id INTEGER PRIMARY KEY CHECK (id = 1),
       policy_json TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      applied_at TEXT NOT NULL
+    );
   `);
+
+  applyMigrations(db);
+}
+
+function applyMigrations(db: Database.Database): void {
+  const version = db.pragma("user_version", { simple: true }) as number;
+  if (version < 2) {
+    const cols = db.prepare(`PRAGMA table_info(work_orders)`).all() as {
+      name: string;
+    }[];
+    if (!cols.some((c) => c.name === "last_progress_at")) {
+      db.exec(`ALTER TABLE work_orders ADD COLUMN last_progress_at TEXT`);
+    }
+    db.pragma("user_version = 2");
+    db.prepare(
+      `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (2, ?)`,
+    ).run(new Date().toISOString());
+  }
 }

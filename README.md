@@ -1,11 +1,26 @@
 # aima — AI码 艾玛（AT）
 
+[![CI](https://github.com/osgm/aima/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/osgm/aima/actions/workflows/ci.yml)
+
 **协同开发 MCP**：把各开发者机器上的 AI Agent 编组成 **AI 团队**，合力完成一件开发事项（Mission）。
 
-- **MCP 名称**：AI码 艾玛  
-- **简称**：AT（Aima Team）  
-- **当前阶段**：**M2** — Gossip 能力、**Member Policy**、按角色/负载 **自动指派**（`at_mission_dispatch_auto`）。
-- **许可**：GPL-2.0（见 [LICENSE](./LICENSE)）
+| | |
+|--|--|
+| **MCP 名称** | AI码 艾玛 |
+| **简称** | AT（Aima Team） |
+| **许可** | [GPL-2.0](./LICENSE) |
+
+**English (short)**：Aima Team (AT) is an MCP server that groups AI coding agents on developer machines into a team for one **Mission** — shared plan, work orders, and P2P dispatch over libp2p (LAN-first).
+
+## 当前能力（诚实阶段）
+
+| 里程碑 | 状态 |
+|--------|------|
+| M0 单机 Mission / DAG | 可用 |
+| M1/M2 局域网派发、Policy、自动调度 | **可联调（基础）** — P0 已落地；无握手/记录空间前仍建议小步验证，见 [GAP](./docs/GAP-ANALYSIS.md) |
+| M2.5 握手 / 记录空间 | **基础已上线**（preflight、本地 result.json）；Git 同步待做 |
+
+参与贡献前请读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [开源成熟度清单](./docs/OSS-STANDARD.md)。
 
 ## 源码
 
@@ -13,24 +28,34 @@
 |--------|-------|
 | [github.com/osgm/aima](https://github.com/osgm/aima) | [gitee.com/osgm/aima](https://gitee.com/osgm/aima) |
 
-维护者推送与认证见 [docs/OPEN-SOURCE.md](./docs/OPEN-SOURCE.md)（与 [ada](https://github.com/osgm/ada) 相同 **osgm** 账号体系）。
+维护者推送见 [docs/OPEN-SOURCE.md](./docs/OPEN-SOURCE.md)。
 
 ## 文档
 
-- [完整方案](./docs/DESIGN.md)
-- [流程图](./docs/FLOWS.md)
-- [借鉴清单](./docs/LESSONS.md)
-- [可选 Hub](./docs/HUB-SERVER.md)
-- [开源与双仓发布](./docs/OPEN-SOURCE.md)
+| 文档 | 说明 |
+|------|------|
+| [DESIGN.md](./docs/DESIGN.md) | 产品与协议 |
+| [FLOWS.md](./docs/FLOWS.md) | 流程图 |
+| [GAP-ANALYSIS.md](./docs/GAP-ANALYSIS.md) | **待开发与已知缺陷** |
+| [OSS-STANDARD.md](./docs/OSS-STANDARD.md) | 开源项目清单 |
+| [MCP-TOOLS.md](./docs/MCP-TOOLS.md) | MCP 工具参数与已知限制 |
+| [DISPATCH-AND-RESULTS.md](./docs/DISPATCH-AND-RESULTS.md) | 握手与记录空间 |
+| [LESSONS.md](./docs/LESSONS.md) / [HUB-SERVER.md](./docs/HUB-SERVER.md) | 借鉴 / 可选 Hub |
 
-## 本地开发（M0）
+## 本地开发
+
+**要求**：Node.js ≥ 20
 
 ```bash
 npm install
+npm run typecheck
+npm run test
 npm run build
 ```
 
-在 Cursor 中复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`（或合并进用户 MCP 配置），启用 **aima-at**。
+在 Cursor 中复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`，启用 **aima-at**。
+
+数据目录：项目下 `.aima/`（已 gitignore，含 SQLite 与 libp2p 密钥）。
 
 ### Agent 典型流程
 
@@ -39,15 +64,24 @@ npm run build
 1. `at_mission_start` → `at_mission_apply_plan` → `at_mission_dispatch`  
 2. `at_work_order_next` → 实现 → `at_work_order_complete` → `at_mission_integrate_done`  
 
-**局域网小队（M1+）**
+**局域网小队（M1/M2）**
 
-1. 各端 `at_join_network` → `at_team_create` / `at_team_join`  
-2. 队友可 `at_set_member_policy`（`acceptWorkOrders: auto` 自动接单）  
-3. Lead：`at_mission_apply_plan` → **`at_mission_dispatch_auto`**（默认仅局域网；需广域时传 `enableInternet: true` 或策略 `enableInternetDispatch`）  
-4. 执行方 `at_work_order_next` → `at_work_order_complete`  
+1. **两机均** `at_join_network` → `at_list_peers` 确认对方 `connected: true`  
+2. Lead：`at_team_create` → 将邀请码告知队友 → 队友 `at_team_join({ team: "邀请码" })`  
+3. 队友 `at_set_member_policy`（可选 `acceptWorkOrders: auto`）  
+4. Lead：`at_mission_apply_plan` → `at_mission_dispatch_auto`（可加 `team` 限制编组；省略则在全部 connected 节点中派发）  
+5. 成员：`at_work_order_inbox` / accept → `at_work_order_next` → `at_work_order_complete`  
 
-数据目录：项目下 `.aima/aima.db`（已 gitignore）。
+仍缺 M2.5 **派发握手**与 **Git 记录空间**，见 [DISPATCH-AND-RESULTS](./docs/DISPATCH-AND-RESULTS.md)。
 
 ## 路线图
 
-见 [DESIGN.md §十二](./docs/DESIGN.md#十二分阶段实施路线) — 下一步 **M1** libp2p 局域网组队。
+[DESIGN.md §十二](./docs/DESIGN.md#十二分阶段实施路线) — 近期：**P0 联调修复** → **M2.5 握手与记录空间** → M3 跨网。
+
+## 安全
+
+漏洞报告见 [SECURITY.md](./SECURITY.md)。行为准则见 [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)。
+
+## 变更记录
+
+[CHANGELOG.md](./CHANGELOG.md)

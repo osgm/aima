@@ -30,7 +30,15 @@
 
 ---
 
-## 三、M0 实现边界（当前开发）
+## 三、派发与结果（设计补充）
+
+| 建议 | AT 采纳 |
+|------|---------|
+| 派发前先确认节点能接 | **`dispatch_handshake`**，调度仅使用 `canAccept` 节点（[DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)） |
+| 执行后必须回传结果 | **`work_order_result`** + 记录空间必填元数据 |
+| Git / 记录仓避免结果传不回来 | Mission **记录空间** + 分支 push；P2P 只带 **commit / CID 指针** |
+
+## 四、M0 实现边界（当前开发）
 
 - **有**：Mission、工单 DAG、本地调度（Lead=本机）、MCP 全流程、SQLite。  
 - **无**：libp2p、Hub、文件锁、自动跑 Cursor SDK（由 **Host Agent 读工单后人工/Agent 执行**）。  
@@ -38,7 +46,7 @@
 
 ---
 
-## 四、刻意不做（计划外）
+## 五、刻意不做（计划外）
 
 - Tailscale / 虚拟组网集成  
 - 链上身份 / 代币 escrow（agichan、OpenPond）  

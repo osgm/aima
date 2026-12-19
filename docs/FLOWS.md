@@ -123,6 +123,27 @@ sequenceDiagram
 
 ---
 
+## 5.1 派发前握手与结果记录（设计目标）
+
+```mermaid
+sequenceDiagram
+  participant L as Lead
+  participant M as 成员
+  participant R as Git / 记录空间
+
+  L->>M: dispatch_handshake
+  M-->>L: canAccept + repoStatus
+  L->>M: work_order_offer
+  M->>R: commit 结果 result.json / 分支
+  M->>L: work_order_result（commit 指针）
+  L->>R: fetch / 读 results
+  L->>L: integrating
+```
+
+详见 [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)。
+
+---
+
 ## 6. 模块依赖（代码）
 
 ```mermaid
@@ -130,8 +151,8 @@ flowchart TB
   subgraph packages
     MCP[packages/at-mcp]
     CORE[packages/at-core]
-    NET[packages/at-network\nstub M1]
-    EXE[packages/at-executor\nstub M1]
+    NET[packages/at-network\nlibp2p mDNS]
+    EXE[packages/at-executor\n占位 M1+]
   end
   MCP --> CORE
   MCP -.-> NET

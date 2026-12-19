@@ -17,6 +17,11 @@ import type { DispatchNetworkOptions } from "./dispatch-options.js";
 import type { DispatchChoice, SchedulerPeer } from "./scheduler.js";
 import { planAutoDispatch } from "./scheduler.js";
 import type { MemberPolicy } from "./member-policy.js";
+import {
+  defaultRecordSpaceRef,
+  readWorkOrderResultRecord,
+  writeWorkOrderResultRecord,
+} from "./record-space.js";
 
 const TERMINAL_WO: WorkOrderStatus[] = [
   "succeeded",
@@ -35,7 +40,10 @@ const WO_TRANSITIONS: Record<WorkOrderStatus, WorkOrderStatus[]> = {
 };
 
 export class MissionService {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly dataDir: string,
+  ) {}
 
   getOrCreateNodeProfile(displayName = "local"): NodeProfile {
     const row = this.db
@@ -131,25 +139,38 @@ export class MissionService {
     }
 
     const existing = this.listWorkOrders(missionId);
-    if (existing.length > 0) {
-      throw new Error(
-        "Plan already applied; increment planVersion flow not implemented in M0",
-      );
+    const existingIds = new Set(existing.map((o) => o.id));
+    const incremental = existing.length > 0;
+    if (incremental) {
+      for (const wo of workOrders) {
+        const id = wo.workOrderId ?? `wo-${uuidv4()}`;
+        if (existingIds.has(id)) {
+          throw new Error(
+            `Incremental plan: work order ${id} already exists; use new ids only`,
+          );
+        }
+      }
     }
 
     const ids = new Set<string>();
     const now = new Date().toISOString();
     const created: WorkOrder[] = [];
 
-    for (const wo of workOrders) {
+    const toCreate = incremental
+      ? workOrders
+      : workOrders;
+    for (const wo of toCreate) {
       const id = wo.workOrderId ?? `wo-${uuidv4()}`;
       if (ids.has(id)) {
         throw new Error(`Duplicate workOrderId: ${id}`);
       }
       ids.add(id);
     }
+    for (const id of existingIds) {
+      ids.add(id);
+    }
 
-    for (const wo of workOrders) {
+    for (const wo of toCreate) {
       const id = wo.workOrderId ?? `wo-${uuidv4()}`;
       const deps = wo.deps ?? [];
       for (const d of deps) {
@@ -170,6 +191,7 @@ export class MissionService {
         status: "planned",
         resultSummary: null,
         branch: null,
+        lastProgressAt: null,
         createdAt: now,
         updatedAt: now,
       };
@@ -177,7 +199,10 @@ export class MissionService {
       created.push(row);
     }
 
-    if (hasCycle(created)) {
+    const allForCycle = incremental
+      ? [...existing, ...created]
+      : created;
+    if (hasCycle(allForCycle)) {
       throw new Error("Work order dependency cycle detected");
     }
 
@@ -188,7 +213,10 @@ export class MissionService {
       updatedAt: now,
     };
     this.updateMission(updated);
-    return { mission: updated, workOrders: created };
+    return {
+      mission: updated,
+      workOrders: incremental ? this.listWorkOrders(missionId) : created,
+    };
   }
 
   dispatchLocal(missionId: string): { mission: Mission; offered: WorkOrder[] } {
@@ -244,8 +272,16 @@ export class MissionService {
 
   completeWorkOrder(
     workOrderId: string,
-    params: { summary: string; succeeded: boolean; branch?: string | null },
-  ): { workOrder: WorkOrder; mission: Mission } {
+    params: {
+      summary: string;
+      succeeded: boolean;
+      branch?: string | null;
+      gitCommit?: string | null;
+      recordSpaceRef?: string | null;
+      artifactRefs?: WorkOrderResultPacket["artifactRefs"];
+    },
+    policyHooks?: { consumeTokens?: (n: number) => void },
+  ): { workOrder: WorkOrder; mission: Mission; resultPacket: WorkOrderResultPacket } {
     const wo = this.getWorkOrderOrThrow(workOrderId);
     const node = this.getOrCreateNodeProfile();
     if (wo.assigneePeerId !== node.peerId) {
@@ -269,7 +305,69 @@ export class MissionService {
 
     const orders = this.listWorkOrders(wo.missionId);
     const mission = this.refreshMissionState(wo.missionId, orders);
-    return { workOrder: updatedWo, mission };
+    const recordSpaceRef =
+      params.recordSpaceRef ??
+      defaultRecordSpaceRef(wo.missionId, workOrderId);
+    const resultPacket: WorkOrderResultPacket = {
+      missionId: wo.missionId,
+      workOrderId,
+      summary: params.summary,
+      succeeded: params.succeeded,
+      branch: params.branch ?? updatedWo.branch,
+      gitCommit: params.gitCommit ?? null,
+      recordSpaceRef,
+      artifactRefs: params.artifactRefs,
+      fromPeerId: node.peerId,
+    };
+    writeWorkOrderResultRecord(this.dataDir, resultPacket);
+    if (wo.estTokens && policyHooks?.consumeTokens) {
+      policyHooks.consumeTokens(wo.estTokens);
+    }
+    return { workOrder: updatedWo, mission, resultPacket };
+  }
+
+  recordWorkOrderProgress(
+    workOrderId: string,
+    _message: string,
+  ): WorkOrder | null {
+    const wo = this.loadWorkOrder(workOrderId);
+    if (!wo) return null;
+    if (wo.status !== "running" && wo.status !== "accepted") return wo;
+    const now = new Date().toISOString();
+    const next = { ...wo, lastProgressAt: now, updatedAt: now };
+    this.updateWorkOrderRow(next);
+    return next;
+  }
+
+  failStaleWorkOrders(missionId: string, staleAfterMs: number): WorkOrder[] {
+    const now = Date.now();
+    const failed: WorkOrder[] = [];
+    for (const wo of this.listWorkOrders(missionId)) {
+      if (wo.status !== "running" && wo.status !== "accepted") continue;
+      const ref = wo.lastProgressAt ?? wo.updatedAt;
+      if (now - new Date(ref).getTime() < staleAfterMs) continue;
+      const next: WorkOrder = {
+        ...wo,
+        status: "failed",
+        resultSummary: "stale: no progress",
+        updatedAt: new Date().toISOString(),
+      };
+      if (wo.status === "accepted" || wo.status === "running") {
+        this.transitionWorkOrder(wo.status, next);
+        failed.push(next);
+      }
+    }
+    if (failed.length > 0) {
+      this.refreshMissionState(missionId, this.listWorkOrders(missionId));
+    }
+    return failed;
+  }
+
+  loadResultFromRecordSpace(
+    missionId: string,
+    workOrderId: string,
+  ): WorkOrderResultPacket | null {
+    return readWorkOrderResultRecord(this.dataDir, missionId, workOrderId);
   }
 
   getMission(missionId: string): Mission | null {
@@ -299,10 +397,15 @@ export class MissionService {
     peers: SchedulerPeer[],
     leadPolicy: MemberPolicy,
     netOptions: DispatchNetworkOptions,
+    options?: { deferRemoteOffers?: boolean },
   ): {
     choices: DispatchChoice[];
     localAccepted: WorkOrder[];
-    remoteOffers: { peerId: string; packet: WorkOrderOfferPacket }[];
+    remoteOffers: {
+      peerId: string;
+      workOrderId: string;
+      packet?: WorkOrderOfferPacket;
+    }[];
   } {
     const node = this.getOrCreateNodeProfile();
     const mission = this.getMissionOrThrow(missionId);
@@ -321,7 +424,11 @@ export class MissionService {
     );
 
     const localAccepted: WorkOrder[] = [];
-    const remoteOffers: { peerId: string; packet: WorkOrderOfferPacket }[] = [];
+    const remoteOffers: {
+      peerId: string;
+      workOrderId: string;
+      packet?: WorkOrderOfferPacket;
+    }[] = [];
 
     for (const choice of choices) {
       if (choice.peerId === node.peerId) {
@@ -334,9 +441,18 @@ export class MissionService {
         };
         this.transitionWorkOrder(wo.status, next);
         localAccepted.push(next);
+      } else if (options?.deferRemoteOffers) {
+        remoteOffers.push({
+          peerId: choice.peerId,
+          workOrderId: choice.workOrderId,
+        });
       } else {
         const packet = this.prepareRemoteOffer(choice.workOrderId, choice.peerId);
-        remoteOffers.push({ peerId: choice.peerId, packet });
+        remoteOffers.push({
+          peerId: choice.peerId,
+          workOrderId: choice.workOrderId,
+          packet,
+        });
       }
     }
 
@@ -410,13 +526,20 @@ export class MissionService {
     this.upsertMissionFromRemote(packet.mission);
     const existing = this.loadWorkOrder(packet.workOrder.id);
     if (existing) {
-      if (existing.status !== "offered") {
-        throw new Error(`Work order ${existing.id} already exists as ${existing.status}`);
+      if (existing.status === "offered") {
+        return existing;
       }
-      return existing;
+      if (existing.status === "cancelled") {
+        this.deleteWorkOrder(existing.id);
+      } else {
+        throw new Error(
+          `Work order ${existing.id} already exists as ${existing.status}`,
+        );
+      }
     }
     const inbound: WorkOrder = {
       ...packet.workOrder,
+      lastProgressAt: packet.workOrder.lastProgressAt ?? null,
       status: "offered",
       assigneePeerId: node.peerId,
       updatedAt: new Date().toISOString(),
@@ -446,15 +569,49 @@ export class MissionService {
     if (wo.status !== "offered") {
       throw new Error(`Cannot reject from status ${wo.status}`);
     }
-    return this.setWorkOrderStatus(wo, "cancelled");
+    this.deleteWorkOrder(workOrderId);
+    return { ...wo, status: "cancelled" as WorkOrderStatus };
+  }
+
+  /** Lead：成员接受邀约后同步工单板 */
+  confirmRemoteOfferAccepted(
+    workOrderId: string,
+    assigneePeerId: string,
+  ): WorkOrder {
+    const node = this.getOrCreateNodeProfile();
+    const wo = this.getWorkOrderOrThrow(workOrderId);
+    const mission = this.getMissionOrThrow(wo.missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new Error("Only Lead can confirm remote acceptance");
+    }
+    if (wo.assigneePeerId !== assigneePeerId) {
+      throw new Error("Assignee mismatch for work order acceptance");
+    }
+    if (wo.status === "accepted" || wo.status === "running") {
+      return wo;
+    }
+    if (wo.status !== "offered") {
+      throw new Error(`Cannot confirm accept from status ${wo.status}`);
+    }
+    return this.setWorkOrderStatus(wo, "accepted");
   }
 
   applyRemoteResult(packet: WorkOrderResultPacket): WorkOrder {
     const node = this.getOrCreateNodeProfile();
-    const wo = this.getWorkOrderOrThrow(packet.workOrderId);
     const mission = this.getMissionOrThrow(packet.missionId);
     if (mission.leadPeerId !== node.peerId) {
       throw new Error("Only Lead can apply remote results");
+    }
+    let wo = this.loadWorkOrder(packet.workOrderId);
+    if (!wo) {
+      throw new Error(`Work order not found: ${packet.workOrderId}`);
+    }
+    if (
+      (wo.status === "succeeded" || wo.status === "failed") &&
+      wo.resultSummary === packet.summary
+    ) {
+      writeWorkOrderResultRecord(this.dataDir, packet);
+      return wo;
     }
     const nextStatus: WorkOrderStatus = packet.succeeded
       ? "succeeded"
@@ -468,6 +625,7 @@ export class MissionService {
       updatedAt: new Date().toISOString(),
     };
     this.transitionWorkOrder(wo.status, updated);
+    writeWorkOrderResultRecord(this.dataDir, packet);
     const orders = this.listWorkOrders(packet.missionId);
     this.refreshMissionState(packet.missionId, orders);
     return updated;
@@ -646,8 +804,8 @@ export class MissionService {
   private insertWorkOrder(w: WorkOrder): void {
     this.db
       .prepare(
-        `INSERT INTO work_orders (id, mission_id, title, kind, assigned_role, assignee_peer_id, deps_json, required_tags_json, est_tokens, status, result_summary, branch, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO work_orders (id, mission_id, title, kind, assigned_role, assignee_peer_id, deps_json, required_tags_json, est_tokens, status, result_summary, branch, last_progress_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         w.id,
@@ -662,6 +820,7 @@ export class MissionService {
         w.status,
         w.resultSummary,
         w.branch,
+        w.lastProgressAt,
         w.createdAt,
         w.updatedAt,
       );
@@ -670,7 +829,7 @@ export class MissionService {
   private updateWorkOrderRow(w: WorkOrder): void {
     this.db
       .prepare(
-        `UPDATE work_orders SET title=?, kind=?, assigned_role=?, assignee_peer_id=?, deps_json=?, required_tags_json=?, est_tokens=?, status=?, result_summary=?, branch=?, updated_at=?
+        `UPDATE work_orders SET title=?, kind=?, assigned_role=?, assignee_peer_id=?, deps_json=?, required_tags_json=?, est_tokens=?, status=?, result_summary=?, branch=?, last_progress_at=?, updated_at=?
          WHERE id=?`,
       )
       .run(
@@ -684,6 +843,7 @@ export class MissionService {
         w.status,
         w.resultSummary,
         w.branch,
+        w.lastProgressAt,
         w.updatedAt,
         w.id,
       );
@@ -703,6 +863,10 @@ export class MissionService {
       .get(id) as Record<string, unknown> | undefined;
     if (!row) return null;
     return mapWorkOrder(row);
+  }
+
+  private deleteWorkOrder(workOrderId: string): void {
+    this.db.prepare(`DELETE FROM work_orders WHERE id = ?`).run(workOrderId);
   }
 
   private listWorkOrders(missionId: string): WorkOrder[] {
@@ -742,6 +906,7 @@ function mapWorkOrder(row: Record<string, unknown>): WorkOrder {
     status: row.status as WorkOrderStatus,
     resultSummary: (row.result_summary as string) ?? null,
     branch: (row.branch as string) ?? null,
+    lastProgressAt: (row.last_progress_at as string) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };

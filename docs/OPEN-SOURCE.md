@@ -56,8 +56,14 @@ git push origin v0.0.1
 git push gitee v0.0.1
 ```
 
+## 协作与质量
+
+- 贡献流程：[CONTRIBUTING.md](../CONTRIBUTING.md)
+- 开源清单：[OSS-STANDARD.md](./OSS-STANDARD.md)
+- 实现缺口：[GAP-ANALYSIS.md](./GAP-ANALYSIS.md)
+
 ## CI
 
-GitHub Actions：`.github/workflows/ci.yml` — `npm ci` + `npm run typecheck`。
+GitHub Actions：`.github/workflows/ci.yml` — `npm ci` + `npm run typecheck` + `npm run test`。
 
 Gitee 可在仓库 **流水线** 中配置相同命令（可选）。

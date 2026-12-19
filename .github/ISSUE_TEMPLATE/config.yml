@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全报告
+    url: https://github.com/osgm/aima/security/advisories/new
+    about: 漏洞请私下报告，见 SECURITY.md
+  - name: 设计文档
+    url: https://github.com/osgm/aima/blob/dev/docs/DESIGN.md
+    about: 产品与协议总览

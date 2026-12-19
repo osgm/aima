@@ -59,6 +59,7 @@ export interface WorkOrder {
   status: WorkOrderStatus;
   resultSummary: string | null;
   branch: string | null;
+  lastProgressAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,13 +84,43 @@ export interface WorkOrderOfferPacket {
   workOrder: WorkOrder;
 }
 
+export interface ArtifactRef {
+  kind: string;
+  path: string;
+  cid?: string | null;
+}
+
 export interface WorkOrderResultPacket {
   missionId: string;
   workOrderId: string;
   summary: string;
   succeeded: boolean;
   branch?: string | null;
+  gitCommit?: string | null;
+  recordSpaceRef?: string | null;
+  artifactRefs?: ArtifactRef[];
   fromPeerId: string;
+}
+
+export interface DispatchHandshakePayload {
+  handshakeId: string;
+  missionId: string;
+  workOrderId: string;
+  kind: WorkOrderKind;
+  assignedRole: MemberRole | null;
+  requiredTags: string[];
+  estTokens: number | null;
+  repoRef: string | null;
+  leadPeerId: string;
+  expiresAt: string;
+}
+
+export interface DispatchHandshakeAckPayload {
+  handshakeId: string;
+  peerId: string;
+  canAccept: boolean;
+  reason: string;
+  rejectCode: string | null;
 }
 
 export interface ApplyPlanResult {

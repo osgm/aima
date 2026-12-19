@@ -6,5 +6,7 @@ dist/
 .aima/
 .aima/**/libp2p.key.json
 .aima-test/
+.aima-setup-check/
+.aima-smoke/
 .env
 .DS_Store
