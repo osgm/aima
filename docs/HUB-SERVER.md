@@ -4,6 +4,19 @@
 > 在 **节点仍对等执行** 的前提下，可选的一台/一组 **Hub** 可协助：互联网组队、NAT/Relay 目录、Mission **会话备份与恢复**、制品 **种子缓存**。  
 > Hub **不运行**大模型、**不持有** API Key；大 payload 仍 **P2P 优先**，Hub 只做可选镜像。
 
+### 已实现（H1，仓库内）
+
+| 组件 | 包 / 命令 | 能力 |
+|------|-----------|------|
+| Hub | `npm run dev:hub` · `@aima/hub` | `GET /health`、`PUT /v1/presence`、`GET /v1/peers`、`POST /v1/relays/register`；可选 `AIMA_HUB_TOKEN` |
+| Relay | `npm run dev:relay` · `@aima/relay` | libp2p Circuit Relay v2；`AIMA_HUB_URL` 时自动向 Hub 登记 |
+| 客户端 | MCP `AIMA_HUB_URL` + `AIMA_AUTO_JOIN_NETWORK` | 启动即登记 Hub；`at_hub_ping`；`shareableAddrs`（配合 `AIMA_PUBLIC_HOST`） |
+| Mission 快照 | `PUT/GET /v1/missions/{id}` | Lead：`at_mission_hub_publish` 或 `AIMA_HUB_AUTO_PUBLISH`；成员：`at_mission_hub_fetch` / `at_mission_get({ hubFallback: true })` |
+| NAT | `autoNAT` + `dcutr` | 配置 Hub 入网时客户端启用打洞（仍依赖 Relay 兜底） |
+| 一键本机 | `npm run dev:stack` | 见 [README §跨网](../README.md) |
+
+未实现：WSS Mission 推送、会话 CRUD、种子 blob、Ed25519 `X-AT-Sig`（见下文 API 草案）。
+
 ---
 
 ## 一、设计原则

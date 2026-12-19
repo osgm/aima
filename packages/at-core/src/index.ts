@@ -8,6 +8,7 @@ export type { MemberPolicy, AcceptMode } from "./member-policy.js";
 export {
   planAutoDispatch,
   pickPeerForWorkOrder,
+  pickPeerForWorkOrderExcluding,
   scorePeerForWorkOrder,
   assertDispatchAllowed,
 } from "./scheduler.js";
@@ -24,6 +25,14 @@ export {
   readWorkOrderResultRecord,
   defaultRecordSpaceRef,
 } from "./record-space.js";
+export {
+  ensureMissionRecordLayout,
+  syncRecordSpaceGit,
+  commitRecordSpace,
+} from "./record-space-git.js";
+export { AimaError, isAimaError } from "./errors.js";
+export type { AimaErrorCode } from "./errors.js";
+export { depsSatisfied, hasCycle } from "./mission-service.js";
 
 import path from "node:path";
 import { openDatabase } from "./db.js";

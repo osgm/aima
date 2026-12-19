@@ -8,6 +8,12 @@
     "directory": "packages/at-mcp"
   },
   "type": "module",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "bin": {
     "at-mcp": "./dist/index.js"
   },

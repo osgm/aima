@@ -1,0 +1,22 @@
+{
+  "name": "@aima/hub",
+  "version": "0.0.1",
+  "license": "GPL-2.0-only",
+  "type": "module",
+  "bin": {
+    "at-hub": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/hub.test.js",
+    "start": "node dist/index.js",
+    "dev": "node --import tsx src/index.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

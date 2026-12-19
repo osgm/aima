@@ -17,8 +17,9 @@
 | 里程碑 | 状态 |
 |--------|------|
 | M0 单机 Mission / DAG | 可用 |
-| M1/M2 局域网派发、Policy、自动调度 | **可联调（基础）** — P0 已落地；无握手/记录空间前仍建议小步验证，见 [GAP](./docs/GAP-ANALYSIS.md) |
-| M2.5 握手 / 记录空间 | **基础已上线**（preflight、本地 result.json）；Git 同步待做 |
+| M1/M2 局域网派发、Policy、自动调度 | **可联调** — preflight、握手租约、connected 过滤 |
+| M2.5 握手 / 记录空间 | **已上线** — `.aima/missions/…`、可选 `recordSpaceGitRemote` + `at_mission_sync_record_space` |
+| M3 Hub + Relay（H1） | **可联调** — Presence、Mission 快照 API、`at_mission_hub_publish` |
 
 参与贡献前请读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [开源成熟度清单](./docs/OSS-STANDARD.md)。
 
@@ -73,6 +74,15 @@ npm run build
 5. 成员：`at_work_order_inbox` / accept → `at_work_order_next` → `at_work_order_complete`  
 
 仍缺 M2.5 **派发握手**与 **Git 记录空间**，见 [DISPATCH-AND-RESULTS](./docs/DISPATCH-AND-RESULTS.md)。
+
+**跨网 / Hub（M3 H1）**
+
+1. 服务器或本机：`npm run dev:stack`（或分别 `dev:hub` / `dev:relay`）  
+2. Relay 日志里确认已向 Hub 注册；公网部署时设置 `AIMA_RELAY_ADVERTISE_HOST` 与 `AIMA_PUBLIC_HOST`（各 MCP 节点）  
+3. Cursor MCP 环境变量：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK=true`；可选 `AIMA_HUB_TOKEN` 与 Hub 一致  
+4. 启动 MCP 后 `at_hub_ping`、`at_list_peers`；互联网派发需 `enableInternet: true`  
+
+详见 [HUB-SERVER.md](./docs/HUB-SERVER.md)。
 
 ## 路线图
 

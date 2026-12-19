@@ -3,7 +3,13 @@
     "aima-at": {
       "command": "node",
       "args": ["${workspaceFolder}/packages/at-mcp/dist/index.js"],
-      "env": {}
+      "env": {
+        "AIMA_HUB_URL": "http://127.0.0.1:8787",
+        "AIMA_AUTO_JOIN_NETWORK": "true",
+        "AIMA_PUBLIC_HOST": "",
+        "AIMA_HUB_TOKEN": "",
+        "AIMA_HUB_AUTO_PUBLISH": "true"
+      }
     }
   }
 }

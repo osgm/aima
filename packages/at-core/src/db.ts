@@ -96,4 +96,19 @@ function applyMigrations(db: Database.Database): void {
       `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (2, ?)`,
     ).run(new Date().toISOString());
   }
+  if (version < 3) {
+    const mcols = db.prepare(`PRAGMA table_info(missions)`).all() as {
+      name: string;
+    }[];
+    if (!mcols.some((c) => c.name === "record_space_ref")) {
+      db.exec(`ALTER TABLE missions ADD COLUMN record_space_ref TEXT`);
+    }
+    if (!mcols.some((c) => c.name === "record_space_git_remote")) {
+      db.exec(`ALTER TABLE missions ADD COLUMN record_space_git_remote TEXT`);
+    }
+    db.pragma("user_version = 3");
+    db.prepare(
+      `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (3, ?)`,
+    ).run(new Date().toISOString());
+  }
 }

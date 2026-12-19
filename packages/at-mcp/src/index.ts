@@ -1,21 +1,33 @@
 #!/usr/bin/env node
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  McpServer,
+  ResourceTemplate,
+} from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAimaCore, type AimaContext } from "@aima/core";
-import { AimaNetwork } from "@aima/network";
+import { createAimaCore, type AimaContext, isAimaError } from "@aima/core";
+import { AimaNetwork, fetchHubHealth, getHubMission } from "@aima/network";
+import {
+  maybeAutoPublishMission,
+  publishMissionToHub,
+} from "./hub-bridge.js";
 import { z } from "zod";
 import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
 import {
   broadcastTeamAnnounce,
   broadcastTeamMemberJoin,
 } from "./team-network.js";
-import { runMissionPreflight, handshakeRemoteOffer } from "./preflight-bridge.js";
+import {
+  runMissionPreflightDry,
+  pickRemotePeerWithHandshake,
+  handshakeRemoteOffer,
+} from "./preflight-bridge.js";
 import {
   buildSchedulerPeers,
   resolveLeadDispatchNet,
   schedulerPeerForRemote,
   assertDispatchAllowed,
 } from "./scheduler-bridge.js";
+import { ensureAimaNetwork, resolveNetworkEnv } from "./network-bootstrap.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -87,7 +99,10 @@ async function main(): Promise<void> {
           running: network?.isRunning() ?? false,
           listen: network?.getListenAddresses() ?? [],
           connectedPeers: network?.listPeers().length ?? 0,
-          hub: false,
+          hubUrl: network?.getHubUrl() ?? process.env.AIMA_HUB_URL ?? null,
+          shareableAddrs: network?.isRunning()
+            ? network.getShareableListenAddresses()
+            : [],
         },
         teams: ctx.teams.listTeamIdsForPeer(node.peerId),
       });
@@ -96,27 +111,62 @@ async function main(): Promise<void> {
 
   server.tool(
     "at_join_network",
-    "启动 libp2p；join=true 时启用局域网 mDNS 发现（默认 true）",
+    "启动 libp2p；可选 Hub 登记；join=true 时启用 mDNS（默认 true）",
     {
       join: z
         .boolean()
         .optional()
         .describe("是否入网并开启局域网发现，默认 true"),
+      hubUrl: z
+        .string()
+        .url()
+        .optional()
+        .describe("AT Hub 根地址；默认用环境变量 AIMA_HUB_URL"),
     },
-    async ({ join }) => {
-      if (!network) {
-        network = new AimaNetwork(ctx, ctx.dataDir);
-        attachNetworkHandlers(ctx, network);
-      }
-      if (network.isRunning()) {
+    async ({ join, hubUrl }) => {
+      const envHub = process.env.AIMA_HUB_URL?.trim();
+      const result = await ensureAimaNetwork(
+        ctx,
+        network,
+        () => new AimaNetwork(ctx, ctx.dataDir),
+        {
+          enableMdns: join ?? true,
+          hubUrl: hubUrl ?? envHub,
+        },
+      );
+      network = result.network;
+      if (!result.started) {
         return jsonText({
           already: true,
           peerId: network.getPeerId(),
           listen: network.getListenAddresses(),
+          hubUrl: network.getHubUrl() ?? null,
+          shareableAddrs: network.getShareableListenAddresses(),
         });
       }
-      const info = await network.start({ enableMdns: join ?? true });
-      return jsonText(info);
+      return jsonText({
+        ...result.info,
+        hubUrl: network.getHubUrl() ?? null,
+        shareableAddrs: network.getShareableListenAddresses(),
+        hint: "跨网设 AIMA_PUBLIC_HOST；队友 at_join_network；at_list_peers 看 connected",
+      });
+    },
+  );
+
+  server.tool(
+    "at_hub_ping",
+    "检查 AT Hub 是否可达",
+    {
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ hubUrl }) => {
+      const target =
+        hubUrl ?? network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+      if (!target) {
+        return jsonText({ ok: false, error: "no hubUrl configured" });
+      }
+      const ok = await fetchHubHealth(target);
+      return jsonText({ ok, hubUrl: target });
     },
   );
 
@@ -227,6 +277,7 @@ async function main(): Promise<void> {
         if (network?.isRunning() && team) {
           await broadcastTeamAnnounce(network, team);
           await broadcastTeamMemberJoin(network, member);
+          await network.syncHubNow();
         }
         return jsonText({ team, member });
       }
@@ -238,6 +289,7 @@ async function main(): Promise<void> {
       if (network?.isRunning()) {
         await broadcastTeamAnnounce(network, result.team);
         await broadcastTeamMemberJoin(network, result.member);
+        await network.syncHubNow();
       }
       return jsonText(result);
     },
@@ -264,6 +316,10 @@ async function main(): Promise<void> {
       title: z.string().optional(),
       acceptance: z.array(z.string()).optional(),
       repoRef: z.string().optional(),
+      recordSpaceGitRemote: z
+        .string()
+        .optional()
+        .describe("可选：Mission 记录仓 Git 远程 URL"),
     },
     async (args) => {
       const mission = ctx.missions.startMission({
@@ -271,9 +327,22 @@ async function main(): Promise<void> {
         title: args.title,
         acceptance: args.acceptance,
         repoRef: args.repoRef ?? null,
+        recordSpaceGitRemote: args.recordSpaceGitRemote ?? null,
       });
+      await maybeAutoPublishMission(ctx, mission.id, network);
       return jsonText({ mission });
     },
+  );
+
+  server.tool(
+    "at_mission_plan",
+    "仅校验工单板（不写库）",
+    {
+      missionId: z.string(),
+      workOrders: z.array(workOrderInputSchema),
+    },
+    async ({ missionId, workOrders }) =>
+      jsonText(ctx.missions.validatePlan(missionId, workOrders)),
   );
 
   server.tool(
@@ -283,8 +352,11 @@ async function main(): Promise<void> {
       missionId: z.string(),
       workOrders: z.array(workOrderInputSchema),
     },
-    async ({ missionId, workOrders }) =>
-      jsonText(ctx.missions.applyPlan(missionId, workOrders)),
+    async ({ missionId, workOrders }) => {
+      const out = ctx.missions.applyPlan(missionId, workOrders);
+      await maybeAutoPublishMission(ctx, missionId, network);
+      return jsonText(out);
+    },
   );
 
   server.tool(
@@ -327,11 +399,14 @@ async function main(): Promise<void> {
         dispatchNet,
         { deferRemoteOffers: usePreflight },
       );
-      const preflightRows = usePreflight
-        ? await runMissionPreflight(ctx, netwk, missionId, plan.remoteOffers)
-        : [];
+      const mission = ctx.missions.getMission(missionId)!;
+      const localPeerId = ctx.missions.getOrCreateNodeProfile().peerId;
       const sent: string[] = [];
-      const skipped: typeof preflightRows = [];
+      const preflightLog: Awaited<
+        ReturnType<typeof pickRemotePeerWithHandshake>
+      >["log"] = [];
+      const unresolved: string[] = [];
+
       if (!usePreflight) {
         for (const remote of plan.remoteOffers) {
           if (!remote.packet) continue;
@@ -341,41 +416,56 @@ async function main(): Promise<void> {
           });
           sent.push(remote.workOrderId);
         }
-      }
-      for (const remote of plan.remoteOffers) {
-        if (!usePreflight) continue;
-        const row = preflightRows.find(
-          (r) =>
-            r.workOrderId === remote.workOrderId && r.peerId === remote.peerId,
-        );
-        if (!row?.canAccept) {
-          if (row) skipped.push(row);
-          continue;
+      } else {
+        const woIds = [...new Set(plan.remoteOffers.map((r) => r.workOrderId))];
+        for (const workOrderId of woIds) {
+          const wo = ctx.missions.getWorkOrder(workOrderId);
+          if (!wo) continue;
+          const { peerId, handshakeId, log } =
+            await pickRemotePeerWithHandshake(
+            ctx,
+            netwk,
+            mission,
+            wo,
+            peers,
+            leadPolicy,
+            dispatchNet,
+            localPeerId,
+          );
+          preflightLog.push(...log);
+          if (!peerId || !handshakeId) {
+            unresolved.push(workOrderId);
+            continue;
+          }
+          const packet = ctx.missions.prepareRemoteOffer(workOrderId, peerId, {
+            handshakeId,
+            requireHandshake: true,
+            leaseValidator: (w, p, h) =>
+              ctx.handshakes.consumeLeadLease(w, p, h),
+          });
+          await netwk.send(peerId, {
+            type: "work_order_offer",
+            payload: packet,
+          });
+          sent.push(workOrderId);
         }
-        const packet = ctx.missions.prepareRemoteOffer(
-          remote.workOrderId,
-          remote.peerId,
-        );
-        await netwk.send(remote.peerId, {
-          type: "work_order_offer",
-          payload: packet,
-        });
-        sent.push(remote.workOrderId);
       }
+
+      await maybeAutoPublishMission(ctx, missionId, network);
       return jsonText({
         ...plan,
         dispatchNet,
         peersUsed: peers.length,
-        preflight: usePreflight ? preflightRows : undefined,
-        skipped,
+        preflightLog: usePreflight ? preflightLog : undefined,
         offersSent: sent,
+        unresolvedWorkOrders: unresolved,
       });
     },
   );
 
   server.tool(
     "at_mission_preflight",
-    "派发前握手矩阵（不派单）",
+    "派发前握手矩阵（干跑，不改工单板）",
     { missionId: z.string(), team: z.string().optional() },
     async ({ missionId, team }) => {
       const netwk = getNetwork();
@@ -383,15 +473,15 @@ async function main(): Promise<void> {
       const peers = buildSchedulerPeers(ctx, netwk, teamId);
       const leadPolicy = ctx.policy.getPolicy();
       const dispatchNet = resolveLeadDispatchNet(ctx, undefined);
-      const plan = ctx.missions.autoDispatchPlan(
+      const dry = await runMissionPreflightDry(
+        ctx,
+        netwk,
         missionId,
         peers,
         leadPolicy,
         dispatchNet,
-        { deferRemoteOffers: true },
       );
-      const rows = await runMissionPreflight(ctx, netwk, missionId, plan.remoteOffers);
-      return jsonText({ localAccepted: plan.localAccepted, preflight: rows });
+      return jsonText({ dryRun: true, ...dry });
     },
   );
 
@@ -422,6 +512,47 @@ async function main(): Promise<void> {
   );
 
   server.tool(
+    "at_work_order_progress",
+    "成员上报工单进度（本机 + 通知 Lead）",
+    {
+      workOrderId: z.string(),
+      message: z.string(),
+    },
+    async ({ workOrderId, message }) => {
+      const wo = ctx.missions.recordWorkOrderProgress(workOrderId, message);
+      if (!wo) throw new Error(`Work order not found: ${workOrderId}`);
+      const mission = ctx.missions.getMission(wo.missionId);
+      if (mission && network?.isRunning()) {
+        const node = ctx.missions.getOrCreateNodeProfile();
+        if (mission.leadPeerId !== node.peerId) {
+          await network.send(mission.leadPeerId, {
+            type: "work_order_progress",
+            payload: {
+              missionId: wo.missionId,
+              workOrderId,
+              message,
+            },
+          });
+        }
+      }
+      return jsonText({ workOrder: wo });
+    },
+  );
+
+  server.tool(
+    "at_mission_load_result",
+    "从本机记录空间读取工单 result.json",
+    {
+      missionId: z.string(),
+      workOrderId: z.string(),
+    },
+    async ({ missionId, workOrderId }) =>
+      jsonText({
+        result: ctx.missions.loadResultFromRecordSpace(missionId, workOrderId),
+      }),
+  );
+
+  server.tool(
     "at_mission_check_stale",
     "将长时间无进度的 running/accepted 标为 failed",
     {
@@ -432,6 +563,100 @@ async function main(): Promise<void> {
       const ms = (staleMinutes ?? 30) * 60_000;
       const failed = ctx.missions.failStaleWorkOrders(missionId, ms);
       return jsonText({ failed });
+    },
+  );
+
+  server.tool(
+    "at_mission_redispatch_stale",
+    "stale 标 failed 后，将失败工单重置为 planned 便于重派",
+    { missionId: z.string(), staleMinutes: z.number().int().min(1).optional() },
+    async ({ missionId, staleMinutes }) => {
+      const ms = (staleMinutes ?? 30) * 60_000;
+      const failed = ctx.missions.failStaleWorkOrders(missionId, ms);
+      const reset = ctx.missions.resetFailedWorkOrdersForRedispatch(missionId);
+      return jsonText({ failed, reset });
+    },
+  );
+
+  server.tool(
+    "at_mission_sync_record_space",
+    "Git pull/push Mission 记录仓（需 start 时配置 recordSpaceGitRemote）",
+    { missionId: z.string() },
+    async ({ missionId }) =>
+      jsonText(ctx.missions.syncMissionRecordSpace(missionId)),
+  );
+
+  server.tool(
+    "at_mission_hub_publish",
+    "向 Hub 登记 Mission 快照（发现用）",
+    {
+      missionId: z.string(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ missionId, hubUrl }) => {
+      const result = await publishMissionToHub(
+        ctx,
+        missionId,
+        network,
+        hubUrl,
+      );
+      if (!result.published) {
+        throw new Error(result.reason ?? "publish failed");
+      }
+      return jsonText(result);
+    },
+  );
+
+  server.tool(
+    "at_mission_hub_fetch",
+    "从 Hub 拉取 Mission 快照（本地无库时可恢复看板）",
+    {
+      missionId: z.string(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ missionId, hubUrl }) => {
+      const url =
+        hubUrl ??
+        network?.getHubUrl() ??
+        process.env.AIMA_HUB_URL?.trim();
+      if (!url) throw new Error("hubUrl or AIMA_HUB_URL required");
+      const snapshot = await getHubMission(url, missionId);
+      if (!snapshot) {
+        return jsonText({ found: false, missionId, hubUrl: url });
+      }
+      return jsonText({ found: true, hubUrl: url, snapshot });
+    },
+  );
+
+  server.tool(
+    "at_mission_handoff",
+    "将 Lead 移交给另一 peerId",
+    {
+      missionId: z.string(),
+      newLeadPeerId: z.string(),
+    },
+    async ({ missionId, newLeadPeerId }) => {
+      try {
+        return jsonText({
+          mission: ctx.missions.handoffMission(missionId, newLeadPeerId),
+        });
+      } catch (e) {
+        if (isAimaError(e)) {
+          throw new Error(`[${e.code}] ${e.message}`);
+        }
+        throw e;
+      }
+    },
+  );
+
+  server.tool(
+    "at_work_order_get",
+    "单条工单",
+    { workOrderId: z.string() },
+    async ({ workOrderId }) => {
+      const wo = ctx.missions.getWorkOrder(workOrderId);
+      if (!wo) return jsonText({ error: "work_order_not_found", workOrderId });
+      return jsonText({ workOrder: wo });
     },
   );
 
@@ -511,14 +736,33 @@ async function main(): Promise<void> {
   server.tool(
     "at_mission_get",
     "Mission 与工单",
-    { missionId: z.string() },
-    async ({ missionId }) => {
+    {
+      missionId: z.string(),
+      hubFallback: z
+        .boolean()
+        .optional()
+        .describe("本地无时从 Hub 只读拉取快照"),
+    },
+    async ({ missionId, hubFallback }) => {
       const mission = ctx.missions.getMission(missionId);
-      if (!mission) return jsonText({ error: "mission_not_found", missionId });
-      return jsonText({
-        mission,
-        workOrders: ctx.missions.listWorkOrdersForMission(missionId),
-      });
+      if (mission) {
+        return jsonText({
+          source: "local",
+          mission,
+          workOrders: ctx.missions.listWorkOrdersForMission(missionId),
+        });
+      }
+      if (hubFallback) {
+        const url =
+          network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+        if (url) {
+          const snapshot = await getHubMission(url, missionId);
+          if (snapshot) {
+            return jsonText({ source: "hub", hubUrl: url, snapshot });
+          }
+        }
+      }
+      return jsonText({ error: "mission_not_found", missionId });
     },
   );
 
@@ -563,16 +807,69 @@ async function main(): Promise<void> {
       if (network?.isRunning()) {
         await notifyLeadOfResult(network, ctx, result.resultPacket);
       }
+      const wo = ctx.missions.getWorkOrder(workOrderId);
+      if (wo) {
+        await maybeAutoPublishMission(ctx, wo.missionId, network);
+      }
       return jsonText(result);
     },
   );
 
   server.tool(
     "at_mission_integrate_done",
-    "Mission integrating → done",
-    { missionId: z.string() },
-    async ({ missionId }) =>
-      jsonText({ mission: ctx.missions.markMissionDone(missionId) }),
+    "Mission integrating → done（默认校验全部工单 succeeded）",
+    {
+      missionId: z.string(),
+      skipAcceptanceCheck: z.boolean().optional(),
+    },
+    async ({ missionId, skipAcceptanceCheck }) => {
+      try {
+        const mission = ctx.missions.markMissionDone(missionId, {
+          skipAcceptanceCheck,
+        });
+        await maybeAutoPublishMission(ctx, missionId, network);
+        return jsonText({
+          mission,
+        });
+      } catch (e) {
+        if (isAimaError(e)) throw new Error(`[${e.code}] ${e.message}`);
+        throw e;
+      }
+    },
+  );
+
+  server.resource(
+    "mission-board",
+    new ResourceTemplate("aima://missions/{missionId}", { list: undefined }),
+    async (uri, variables) => {
+      const missionId = String(
+        Array.isArray(variables.missionId)
+          ? variables.missionId[0]
+          : variables.missionId,
+      );
+      const mission = ctx.missions.getMission(missionId);
+      if (!mission) {
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              mimeType: "application/json",
+              text: JSON.stringify({ error: "mission_not_found", missionId }),
+            },
+          ],
+        };
+      }
+      const workOrders = ctx.missions.listWorkOrdersForMission(missionId);
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify({ mission, workOrders }, null, 2),
+          },
+        ],
+      };
+    },
   );
 
   server.tool(
@@ -582,6 +879,29 @@ async function main(): Promise<void> {
     async ({ missionId }) =>
       jsonText({ mission: ctx.missions.cancelMission(missionId) }),
   );
+
+  const netEnv = resolveNetworkEnv();
+  if (netEnv.autoJoin) {
+    try {
+      const result = await ensureAimaNetwork(
+        ctx,
+        network,
+        () => new AimaNetwork(ctx, ctx.dataDir),
+        {
+          enableMdns: netEnv.enableMdns,
+          hubUrl: netEnv.hubUrl,
+        },
+      );
+      network = result.network;
+      if (result.started) {
+        console.error(
+          `[aima-at] auto-joined network hub=${netEnv.hubUrl ?? ""} peer=${network.getPeerId()}`,
+        );
+      }
+    } catch (err) {
+      console.error("[aima-at] auto-join failed", err);
+    }
+  }
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

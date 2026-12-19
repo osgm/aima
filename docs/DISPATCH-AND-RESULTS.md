@@ -1,6 +1,6 @@
 # 派发前握手、执行结果回传与记录空间
 
-> 设计补充（产品建议落地稿）。与 [DESIGN.md](./DESIGN.md) 协同开发主流程一致；**当前代码**仍偏 M1/M2（Offer/Accept + 轻量 `work_order_result`），下列 **握手预检** 与 **Git 记录空间** 为下一阶段实现目标。
+> 设计补充，与 [DESIGN.md](./DESIGN.md) 一致。**当前代码（M2.5）** 已实现握手、`dispatch_auto` 内 preflight、记录空间目录与可选 Git remote；本文仍作协议与目录约定 SOt。
 
 ---
 

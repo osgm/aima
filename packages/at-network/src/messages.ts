@@ -85,7 +85,7 @@ export interface RemotePeerView extends PresencePayload {
   linkQuality?: number;
   remoteIp?: string | null;
   lastRttMs?: number;
-  discoveredVia?: "mdns" | "dial";
+  discoveredVia?: "mdns" | "dial" | "hub";
   /** 已有 libp2p 连接（相对仅 mDNS 发现） */
   connected?: boolean;
 }

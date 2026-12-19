@@ -73,6 +73,13 @@ async function handleMessage(
       msg.payload,
       node.peerId,
     );
+    if (ack.canAccept) {
+      ctx.handshakes.reserveMemberLease(
+        msg.payload.workOrderId,
+        msg.payload.handshakeId,
+        msg.payload.expiresAt,
+      );
+    }
     await network.send(fromPeerId, {
       type: "dispatch_handshake_ack",
       payload: ack,
@@ -94,6 +101,15 @@ async function handleMessage(
   }
 
   if (msg.type === "work_order_offer") {
+    if (msg.payload.handshakeId) {
+      const ok = ctx.handshakes.verifyMemberLease(
+        msg.payload.workOrder.id,
+        msg.payload.handshakeId,
+      );
+      if (!ok) {
+        throw new Error("work_order_offer: invalid handshake lease");
+      }
+    }
     const wo = ctx.missions.receiveRemoteOffer(msg.payload);
     const active = ctx.missions.countActiveAssignments(
       ctx.missions.getOrCreateNodeProfile().peerId,
@@ -102,6 +118,7 @@ async function handleMessage(
       ctx.policy.shouldAutoAcceptOffer(wo, msg.payload.mission.leadPeerId, active)
     ) {
       ctx.missions.acceptInboundOffer(wo.id);
+      ctx.handshakes.releaseMemberLease(wo.id);
       await network.send(fromPeerId, {
         type: "work_order_offer_response",
         payload: { workOrderId: wo.id, accepted: true },

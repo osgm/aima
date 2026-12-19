@@ -22,6 +22,13 @@ import {
   readWorkOrderResultRecord,
   writeWorkOrderResultRecord,
 } from "./record-space.js";
+import {
+  commitRecordSpace,
+  ensureMissionRecordLayout,
+  syncRecordSpaceGit,
+  writePlanSnapshot,
+} from "./record-space-git.js";
+import { AimaError } from "./errors.js";
 
 const TERMINAL_WO: WorkOrderStatus[] = [
   "succeeded",
@@ -35,7 +42,7 @@ const WO_TRANSITIONS: Record<WorkOrderStatus, WorkOrderStatus[]> = {
   accepted: ["running", "cancelled"],
   running: ["succeeded", "failed", "cancelled"],
   succeeded: [],
-  failed: ["offered", "accepted", "cancelled"],
+  failed: ["offered", "accepted", "planned", "cancelled"],
   cancelled: [],
 };
 
@@ -110,11 +117,13 @@ export class MissionService {
     title?: string;
     acceptance?: string[];
     repoRef?: string | null;
+    recordSpaceGitRemote?: string | null;
   }): Mission {
     const node = this.getOrCreateNodeProfile();
     const now = new Date().toISOString();
+    const id = uuidv4();
     const mission: Mission = {
-      id: uuidv4(),
+      id,
       title: params.title ?? params.intent.slice(0, 80),
       intent: params.intent,
       acceptance: params.acceptance ?? [],
@@ -122,11 +131,73 @@ export class MissionService {
       leadPeerId: node.peerId,
       planVersion: 0,
       repoRef: params.repoRef ?? null,
+      recordSpaceRef: `aima://missions/${id}`,
+      recordSpaceGitRemote: params.recordSpaceGitRemote ?? null,
       createdAt: now,
       updatedAt: now,
     };
     this.insertMission(mission);
+    ensureMissionRecordLayout(this.dataDir, mission);
     return mission;
+  }
+
+  /** 仅校验工单板，不写库 */
+  validatePlan(
+    missionId: string,
+    workOrders: WorkOrderInput[],
+  ): { ok: true } | { ok: false; errors: string[] } {
+    const errors: string[] = [];
+    try {
+      const mission = this.getMissionOrThrow(missionId);
+      if (mission.state === "cancelled" || mission.state === "done") {
+        errors.push(`Mission is ${mission.state}`);
+      }
+      const existing = this.listWorkOrders(missionId);
+      const existingIds = new Set(existing.map((o) => o.id));
+      const ids = new Set<string>(existingIds);
+      for (const wo of workOrders) {
+        const id = wo.workOrderId ?? `wo-new`;
+        if (ids.has(wo.workOrderId ?? "") && wo.workOrderId) {
+          if (existingIds.has(wo.workOrderId)) {
+            errors.push(`Duplicate workOrderId: ${wo.workOrderId}`);
+          }
+        }
+        if (wo.workOrderId) ids.add(wo.workOrderId);
+        for (const d of wo.deps ?? []) {
+          if (!ids.has(d) && !existingIds.has(d)) {
+            errors.push(`Unknown dependency ${d}`);
+          }
+        }
+      }
+      if (errors.length > 0) return { ok: false, errors };
+      const fakeOrders: WorkOrder[] = workOrders.map((wo, i) => ({
+        id: wo.workOrderId ?? `validate-${i}`,
+        missionId,
+        title: wo.title,
+        kind: wo.kind,
+        assignedRole: wo.assignedRole ?? null,
+        assigneePeerId: null,
+        deps: wo.deps ?? [],
+        requiredTags: wo.requiredTags ?? [],
+        estTokens: wo.estTokens ?? null,
+        status: "planned",
+        resultSummary: null,
+        branch: null,
+        lastProgressAt: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
+      const merged = existing.length
+        ? [...existing, ...fakeOrders]
+        : fakeOrders;
+      if (hasCycle(merged)) errors.push("Dependency cycle detected");
+      return errors.length ? { ok: false, errors } : { ok: true };
+    } catch (e) {
+      return {
+        ok: false,
+        errors: [e instanceof Error ? e.message : String(e)],
+      };
+    }
   }
 
   applyPlan(
@@ -213,9 +284,11 @@ export class MissionService {
       updatedAt: now,
     };
     this.updateMission(updated);
+    const all = this.listWorkOrders(missionId);
+    writePlanSnapshot(this.dataDir, updated, all);
     return {
       mission: updated,
-      workOrders: incremental ? this.listWorkOrders(missionId) : created,
+      workOrders: incremental ? all : created,
     };
   }
 
@@ -320,10 +393,79 @@ export class MissionService {
       fromPeerId: node.peerId,
     };
     writeWorkOrderResultRecord(this.dataDir, resultPacket);
+    commitRecordSpace(
+      this.dataDir,
+      wo.missionId,
+      `aima: result ${workOrderId} ${params.succeeded ? "ok" : "fail"}`,
+    );
     if (wo.estTokens && policyHooks?.consumeTokens) {
       policyHooks.consumeTokens(wo.estTokens);
     }
     return { workOrder: updatedWo, mission, resultPacket };
+  }
+
+  syncMissionRecordSpace(missionId: string) {
+    const mission = this.getMissionOrThrow(missionId);
+    return syncRecordSpaceGit(this.dataDir, mission);
+  }
+
+  resetFailedWorkOrdersForRedispatch(missionId: string): WorkOrder[] {
+    const reset: WorkOrder[] = [];
+    for (const wo of this.listWorkOrders(missionId)) {
+      if (wo.status !== "failed") continue;
+      if (wo.resultSummary?.startsWith("stale:")) {
+        const next: WorkOrder = {
+          ...wo,
+          status: "planned",
+          assigneePeerId: null,
+          resultSummary: null,
+          updatedAt: new Date().toISOString(),
+        };
+        this.transitionWorkOrder(wo.status, next);
+        reset.push(next);
+      }
+    }
+    if (reset.length) {
+      this.refreshMissionState(missionId, this.listWorkOrders(missionId));
+    }
+    return reset;
+  }
+
+  handoffMission(missionId: string, newLeadPeerId: string): Mission {
+    const node = this.getOrCreateNodeProfile();
+    const mission = this.getMissionOrThrow(missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new AimaError("lead_only", "Only current Lead can hand off");
+    }
+    if (newLeadPeerId === node.peerId) {
+      throw new Error("newLeadPeerId must differ from current Lead");
+    }
+    const updated: Mission = {
+      ...mission,
+      leadPeerId: newLeadPeerId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.updateMission(updated);
+    ensureMissionRecordLayout(this.dataDir, updated);
+    commitRecordSpace(this.dataDir, missionId, `aima: handoff to ${newLeadPeerId}`);
+    return updated;
+  }
+
+  checkAcceptanceCriteria(missionId: string): {
+    ok: boolean;
+    unchecked: string[];
+  } {
+    const mission = this.getMissionOrThrow(missionId);
+    if (mission.acceptance.length === 0) {
+      return { ok: true, unchecked: [] };
+    }
+    const orders = this.listWorkOrders(missionId);
+    const allSucceeded =
+      orders.length > 0 && orders.every((o) => o.status === "succeeded");
+    return {
+      ok: allSucceeded,
+      unchecked: allSucceeded ? [] : mission.acceptance,
+    };
   }
 
   recordWorkOrderProgress(
@@ -390,6 +532,29 @@ export class MissionService {
       )
       .get(peerId) as { c: number };
     return row.c;
+  }
+
+  /** 仅计算调度，不写库 */
+  previewDispatchChoices(
+    missionId: string,
+    peers: SchedulerPeer[],
+    leadPolicy: MemberPolicy,
+    netOptions: DispatchNetworkOptions,
+  ): DispatchChoice[] {
+    const node = this.getOrCreateNodeProfile();
+    const mission = this.getMissionOrThrow(missionId);
+    if (mission.leadPeerId !== node.peerId) {
+      throw new Error("Only Lead can preview dispatch");
+    }
+    const orders = this.listWorkOrders(missionId);
+    return planAutoDispatch(
+      orders,
+      peers,
+      node.peerId,
+      leadPolicy,
+      (wo) => depsSatisfied(wo, orders),
+      netOptions,
+    );
   }
 
   autoDispatchPlan(
@@ -479,6 +644,15 @@ export class MissionService {
   prepareRemoteOffer(
     workOrderId: string,
     targetPeerId: string,
+    options?: {
+      handshakeId?: string;
+      requireHandshake?: boolean;
+      leaseValidator?: (
+        workOrderId: string,
+        peerId: string,
+        handshakeId: string,
+      ) => boolean;
+    },
   ): WorkOrderOfferPacket {
     const node = this.getOrCreateNodeProfile();
     const wo = this.getWorkOrderOrThrow(workOrderId);
@@ -493,6 +667,25 @@ export class MissionService {
     if (wo.status !== "planned" && wo.status !== "failed") {
       throw new Error(`Cannot offer work order in status ${wo.status}`);
     }
+    if (options?.requireHandshake) {
+      if (!options.handshakeId) {
+        throw new AimaError(
+          "handshake_lease_missing",
+          "Remote offer requires handshakeId",
+        );
+      }
+      const ok = options.leaseValidator?.(
+        workOrderId,
+        targetPeerId,
+        options.handshakeId,
+      );
+      if (!ok) {
+        throw new AimaError(
+          "handshake_lease_mismatch",
+          "Handshake lease invalid or expired",
+        );
+      }
+    }
     const offered: WorkOrder = {
       ...wo,
       status: "offered",
@@ -506,6 +699,7 @@ export class MissionService {
       updatedAt: new Date().toISOString(),
     });
     return {
+      handshakeId: options?.handshakeId,
       mission: {
         id: mission.id,
         title: mission.title,
@@ -513,6 +707,8 @@ export class MissionService {
         acceptance: mission.acceptance,
         leadPeerId: mission.leadPeerId,
         repoRef: mission.repoRef,
+        planVersion: mission.planVersion,
+        recordSpaceRef: mission.recordSpaceRef,
       },
       workOrder: offered,
     };
@@ -702,10 +898,20 @@ export class MissionService {
     return updated;
   }
 
-  markMissionDone(missionId: string): Mission {
+  markMissionDone(
+    missionId: string,
+    options?: { skipAcceptanceCheck?: boolean },
+  ): Mission {
     const mission = this.getMissionOrThrow(missionId);
     if (mission.state !== "integrating") {
       throw new Error("Mission must be in integrating to mark done");
+    }
+    const acceptance = this.checkAcceptanceCriteria(missionId);
+    if (!options?.skipAcceptanceCheck && !acceptance.ok) {
+      throw new AimaError(
+        "acceptance_failed",
+        `Acceptance not met; require all work orders succeeded: ${acceptance.unchecked.join("; ")}`,
+      );
     }
     const updated: Mission = {
       ...mission,
@@ -713,6 +919,7 @@ export class MissionService {
       updatedAt: new Date().toISOString(),
     };
     this.updateMission(updated);
+    commitRecordSpace(this.dataDir, missionId, "aima: mission done");
     return updated;
   }
 
@@ -746,28 +953,54 @@ export class MissionService {
     snapshot: WorkOrderOfferPacket["mission"],
   ): void {
     const existing = this.loadMission(snapshot.id);
-    if (existing) return;
     const now = new Date().toISOString();
-    const mission: Mission = {
-      id: snapshot.id,
-      title: snapshot.title,
-      intent: snapshot.intent,
-      acceptance: snapshot.acceptance,
-      state: "executing",
-      leadPeerId: snapshot.leadPeerId,
-      planVersion: 1,
-      repoRef: snapshot.repoRef,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.insertMission(mission);
+    const incomingVersion = snapshot.planVersion ?? 1;
+    if (!existing) {
+      const mission: Mission = {
+        id: snapshot.id,
+        title: snapshot.title,
+        intent: snapshot.intent,
+        acceptance: snapshot.acceptance,
+        state: "executing",
+        leadPeerId: snapshot.leadPeerId,
+        planVersion: incomingVersion,
+        repoRef: snapshot.repoRef,
+        recordSpaceRef: snapshot.recordSpaceRef ?? `aima://missions/${snapshot.id}`,
+        recordSpaceGitRemote: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.insertMission(mission);
+      ensureMissionRecordLayout(this.dataDir, mission);
+      return;
+    }
+    if (
+      incomingVersion >= existing.planVersion ||
+      existing.intent !== snapshot.intent ||
+      existing.repoRef !== snapshot.repoRef
+    ) {
+      const updated: Mission = {
+        ...existing,
+        title: snapshot.title,
+        intent: snapshot.intent,
+        acceptance: snapshot.acceptance,
+        leadPeerId: snapshot.leadPeerId,
+        planVersion: Math.max(existing.planVersion, incomingVersion),
+        repoRef: snapshot.repoRef,
+        recordSpaceRef:
+          snapshot.recordSpaceRef ?? existing.recordSpaceRef,
+        updatedAt: now,
+      };
+      this.updateMission(updated);
+      ensureMissionRecordLayout(this.dataDir, updated);
+    }
   }
 
   private insertMission(m: Mission): void {
     this.db
       .prepare(
-        `INSERT INTO missions (id, title, intent, acceptance_json, state, lead_peer_id, plan_version, repo_ref, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO missions (id, title, intent, acceptance_json, state, lead_peer_id, plan_version, repo_ref, record_space_ref, record_space_git_remote, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         m.id,
@@ -778,6 +1011,8 @@ export class MissionService {
         m.leadPeerId,
         m.planVersion,
         m.repoRef,
+        m.recordSpaceRef,
+        m.recordSpaceGitRemote,
         m.createdAt,
         m.updatedAt,
       );
@@ -786,7 +1021,7 @@ export class MissionService {
   private updateMission(m: Mission): void {
     this.db
       .prepare(
-        `UPDATE missions SET title=?, intent=?, acceptance_json=?, state=?, plan_version=?, repo_ref=?, updated_at=?
+        `UPDATE missions SET title=?, intent=?, acceptance_json=?, state=?, plan_version=?, repo_ref=?, record_space_ref=?, record_space_git_remote=?, updated_at=?
          WHERE id=?`,
       )
       .run(
@@ -796,6 +1031,8 @@ export class MissionService {
         m.state,
         m.planVersion,
         m.repoRef,
+        m.recordSpaceRef,
+        m.recordSpaceGitRemote,
         m.updatedAt,
         m.id,
       );
@@ -878,8 +1115,9 @@ export class MissionService {
 }
 
 function mapMission(row: Record<string, unknown>): Mission {
+  const id = row.id as string;
   return {
-    id: row.id as string,
+    id,
     title: row.title as string,
     intent: row.intent as string,
     acceptance: JSON.parse(row.acceptance_json as string) as string[],
@@ -887,10 +1125,15 @@ function mapMission(row: Record<string, unknown>): Mission {
     leadPeerId: row.lead_peer_id as string,
     planVersion: row.plan_version as number,
     repoRef: (row.repo_ref as string) ?? null,
+    recordSpaceRef:
+      (row.record_space_ref as string) ?? `aima://missions/${id}`,
+    recordSpaceGitRemote: (row.record_space_git_remote as string) ?? null,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
 }
+
+export { depsSatisfied, hasCycle };
 
 function mapWorkOrder(row: Record<string, unknown>): WorkOrder {
   return {

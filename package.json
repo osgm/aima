@@ -17,10 +17,14 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@aima/core && npm run build --workspace=@aima/network && npm run build --workspace=@aima/mcp",
+    "build": "npm run build --workspace=@aima/core && npm run build --workspace=@aima/network && npm run build --workspace=@aima/mcp && npm run build --workspace=@aima/hub && npm run build --workspace=@aima/relay",
     "dev:mcp": "npm run build && node packages/at-mcp/dist/index.js",
-    "typecheck": "npm run typecheck --workspace=@aima/core && npm run typecheck --workspace=@aima/network && npm run typecheck --workspace=@aima/mcp",
-    "test": "npm run test --workspace=@aima/core",
+    "dev:hub": "npm run build --workspace=@aima/hub && node packages/at-hub/dist/index.js",
+    "dev:relay": "npm run build --workspace=@aima/relay && node packages/at-relay/dist/index.js",
+    "dev:stack": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-stack.ps1",
+    "test:hub": "npm run test --workspace=@aima/hub",
+    "typecheck": "npm run typecheck --workspace=@aima/core && npm run typecheck --workspace=@aima/network && npm run typecheck --workspace=@aima/mcp && npm run typecheck --workspace=@aima/hub && npm run typecheck --workspace=@aima/relay",
+    "test": "npm run test --workspace=@aima/core && npm run test --workspace=@aima/network && npm run test:hub",
     "setup": "npm install && npm run build && node scripts/verify-setup.mjs",
     "release:push": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/push-remotes.ps1"
   },

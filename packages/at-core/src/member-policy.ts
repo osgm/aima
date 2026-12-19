@@ -78,7 +78,7 @@ export class MemberPolicyService {
     if (policy.acceptWorkOrders !== "auto") return false;
     if (activeAssignments >= policy.maxConcurrent) return false;
     if (!this.leadIsTrusted(leadPeerId, policy)) return false;
-    if (!this.peerMayRunShell(leadPeerId) && workOrder.kind === "shell") {
+    if (!kindAllowedForPeer(workOrder.kind, policy, leadPeerId)) {
       return false;
     }
     if (

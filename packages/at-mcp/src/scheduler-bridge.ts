@@ -27,6 +27,7 @@ export function buildSchedulerPeers(
     tags: node.tags,
     teamIds: ctx.teams.listTeamIdsForPeer(node.peerId),
     online: true,
+    connected: true,
     maxConcurrent: policy.maxConcurrent,
     activeCount: localActive,
     tokenRemaining: policy.tokenBudgetPerHour,
@@ -38,6 +39,7 @@ export function buildSchedulerPeers(
 
   const remote = network
     .listPeers()
+    .filter((p) => p.connected)
     .filter((p) => (teamId ? p.teamIds.includes(teamId) : true))
     .map((p) => peerViewToScheduler(p));
 

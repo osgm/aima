@@ -9,6 +9,7 @@ export function schedulerPeerFromSnapshot(
     tags: string[];
     teamIds: string[];
     online: boolean;
+    connected?: boolean;
     maxConcurrent?: number;
     activeCount?: number;
     tokenRemaining?: number;
@@ -25,9 +26,11 @@ export function schedulerPeerFromSnapshot(
     tags: snap.tags,
     teamIds: snap.teamIds,
     online: snap.online,
+    connected: snap.connected ?? false,
     maxConcurrent: snap.maxConcurrent ?? 1,
     activeCount: snap.activeCount ?? 0,
-    tokenRemaining: snap.tokenRemaining ?? 100_000,
+    tokenRemaining:
+      snap.tokenRemaining ?? (snap.online !== false ? 100_000 : 0),
     acceptWorkOrders: snap.acceptWorkOrders ?? "manual",
     reach: snap.reach ?? "lan",
     sameSubnet: snap.sameSubnet ?? false,

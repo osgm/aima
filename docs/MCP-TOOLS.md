@@ -15,19 +15,36 @@
 
 | 参数 | 无 |
 
-**返回要点**：`phase`（`M0` / `M2`）、`memberPolicy`、`activeAssignments`、`network.running`、`teams`。
+**返回要点**：`phase`（`M0` / `M2`）、`memberPolicy`、`activeAssignments`、`network.running`、`network.hubUrl`（环境变量 `AIMA_HUB_URL` 或 join 时传入）、`teams`。
 
 ---
 
 ### `at_join_network`
 
-启动 libp2p（默认 mDNS）。
+启动 libp2p（默认 mDNS）；可选向 **AT Hub** 登记 presence。
 
 | 参数 | 类型 | 说明 |
 |------|------|------|
 | `join` | boolean? | 是否入网并开局域网发现，默认 `true` |
+| `hubUrl` | string? | Hub 根 URL；默认 `AIMA_HUB_URL` 环境变量 |
 
-**返回**：`peerId`、`listen` multiaddrs。已启动时 `already: true`。
+**环境变量**：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK`（有 Hub 时默认自动 join）、`AIMA_PUBLIC_HOST`（公网 multiaddr 替换）、`AIMA_HUB_TOKEN`（与 Hub 一致时 Bearer）。
+
+**返回**：`peerId`、`listen`、`shareableAddrs`、`hubUrl`、`hubRegistered` 等。已启动时 `already: true`。
+
+---
+
+### `at_hub_ping`
+
+检查 Hub `GET /health` 是否可达。参数 `hubUrl?` 默认同上。
+
+---
+
+### `at_mission_hub_publish` / `at_mission_hub_fetch`
+
+向 Hub 写入 / 拉取 Mission 快照（含工单摘要）。Lead 可用 `AIMA_HUB_AUTO_PUBLISH=true` 在计划/派发/完成时自动写入。
+
+`at_mission_get` 支持 `hubFallback: true`：本地无 Mission 时从 Hub 只读恢复。
 
 ---
 
@@ -53,7 +70,7 @@
 |------|------|
 | `acceptWorkOrders` | `manual` \| `auto` |
 | `maxConcurrent` | 并发工单上限 |
-| `tokenBudgetPerHour` | 调度用额度（**当前不扣减**） |
+| `tokenBudgetPerHour` | 每小时 token 预算；完成工单会 `consumeTokens`，调度看 **有效剩余** |
 | `trustLan` / `trustedPeerIds` | Lead 信任 |
 | `allowShellFromUntrusted` | 是否接远程 shell 类工单 |
 | `enableInternetDispatch` | Lead 自动派发默认是否含互联网节点 |
@@ -117,9 +134,38 @@
 
 Lead 自动选人并派发。
 
-| 参数 | `missionId`、`team?`（省略=全网 connected）、`enableInternet?` |
+| 参数 | `missionId`、`team?`（省略=全部 **connected** 节点）、`enableInternet?`、`preflight?` |
 
-**行为**：本机工单直接 `accepted`；远程 `offered` 并 `send` offer。**无**握手 preflight；**不等** accept。
+| `preflight` | 默认 `true`：远程派发前对每个工单做 `dispatch_handshake`，失败则换下一候选人（最多 8 次） |
+| `preflight: false` | 与旧行为接近：按调度矩阵直接 `work_order_offer`，不等握手 |
+
+**返回**：`preflightLog`、`offersSent`、`unresolvedWorkOrders`（握手全失败时）。
+
+### `at_mission_preflight`
+
+干跑：对 `previewDispatchChoices` 里的远程指派逐条握手，**不改**工单板状态。
+
+| 参数 | `missionId`、`team?` |
+
+**返回**：`dryRun: true`、`choices`、`preflight`。
+
+### `at_dispatch_handshake`
+
+单工单对单 `peerId` 握手（调试或手动补跑）。
+
+| 参数 | `workOrderId`、`peerId` |
+
+### `at_mission_check_stale`
+
+将长时间无 `progress` 的 `running` / `accepted` 标为 `failed`。
+
+| 参数 | `missionId`、`staleMinutes?`（默认 30） |
+
+### `at_mission_load_result`
+
+从本机 `.aima/missions/{missionId}/results/{workOrderId}/result.json` 读取归档。
+
+| 参数 | `missionId`、`workOrderId` |
 
 ### `at_mission_plan_and_dispatch`
 
@@ -153,11 +199,17 @@ Lead 接受后工单为 `accepted`（P2P `offer_response`）；成员 reject 后
 
 本机下一条 `accepted` → `running`（按 missionId）。
 
+### `at_work_order_progress`
+
+成员上报进度；本机更新 `last_progress_at`，并向 Lead 发 `work_order_progress`。
+
+| 参数 | `workOrderId`、`message` |
+
 ### `at_work_order_complete`
 
-| 参数 | `workOrderId`、`summary`、`succeeded`、`branch?` |
+| 参数 | `workOrderId`、`summary`、`succeeded`、`branch?`、`gitCommit?`、`recordSpaceRef?` |
 
-若非 Lead，且已组网，会向 Lead 发送 `work_order_result`（无 `gitCommit` / 记录空间字段）。
+写入记录空间；非 Lead 且已组网时向 Lead 发送完整 `work_order_result` 包。
 
 ---
 
@@ -165,8 +217,10 @@ Lead 接受后工单为 `accepted`（P2P `offer_response`）；成员 reject 后
 
 | Tool | 文档 |
 |------|------|
-| `at_dispatch_handshake` / `at_mission_preflight` | [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md) |
 | `at_mission_plan` / `at_work_order_get` / `at_mission_handoff` | [DESIGN.md §7](./DESIGN.md) |
+| MCP Resources `aima://missions/{id}` | [DESIGN.md §7](./DESIGN.md) |
+
+握手与记录空间设计详见 [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)。
 
 ---
 

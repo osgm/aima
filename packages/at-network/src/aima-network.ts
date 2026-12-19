@@ -3,6 +3,9 @@ import { tcp } from "@libp2p/tcp";
 import { noise } from "@libp2p/noise";
 import { yamux } from "@libp2p/yamux";
 import { mdns } from "@libp2p/mdns";
+import { circuitRelayTransport } from "@libp2p/circuit-relay-v2";
+import { autoNAT } from "@libp2p/autonat";
+import { dcutr } from "@libp2p/dcutr";
 import { identify } from "@libp2p/identify";
 import { peerIdFromString } from "@libp2p/peer-id";
 import {
@@ -29,8 +32,16 @@ import {
   linkQualityScore,
   refineReachWithPeerHosts,
 } from "./net-reach.js";
+import { putHubPresence } from "./hub-client.js";
+import { resolveAdvertisedLibp2pAddrs } from "./advertise.js";
 
 export type MessageHandler = (msg: AimaWireMessage, fromPeerId: string) => void;
+
+export type AimaNetworkStartOptions = {
+  enableMdns?: boolean;
+  /** AT Hub 根 URL，如 http://127.0.0.1:8787 */
+  hubUrl?: string;
+};
 
 export class AimaNetwork {
   private libp2p: Libp2p | null = null;
@@ -39,6 +50,8 @@ export class AimaNetwork {
   private presenceProvider: (() => PresencePayload) | null = null;
   private capabilityProvider: (() => CapabilityPayload) | null = null;
   private gossipTimer: ReturnType<typeof setInterval> | null = null;
+  private hubTimer: ReturnType<typeof setInterval> | null = null;
+  private hubUrl: string | undefined;
   private onPeerConnectHandler: ((peerId: string) => void | Promise<void>) | null =
     null;
 
@@ -58,6 +71,11 @@ export class AimaNetwork {
   getListenAddresses(): string[] {
     if (!this.libp2p) return [];
     return this.libp2p.getMultiaddrs().map((a) => a.toString());
+  }
+
+  /** 可写入 Hub / 分享给队友的 libp2p 地址 */
+  getShareableListenAddresses(): string[] {
+    return resolveAdvertisedLibp2pAddrs(this.getListenAddresses());
   }
 
   onMessage(handler: MessageHandler): void {
@@ -86,9 +104,21 @@ export class AimaNetwork {
     return this.peers.get(peerId);
   }
 
-  async start(options?: { enableMdns?: boolean }): Promise<{
+  getHubUrl(): string | undefined {
+    return this.hubUrl;
+  }
+
+  /** 立即向 Hub 同步 presence（如入队后刷新 teamIds） */
+  async syncHubNow(): Promise<boolean> {
+    return this.syncWithHub().catch(() => false);
+  }
+
+  async start(options?: AimaNetworkStartOptions): Promise<{
     peerId: string;
     listen: string[];
+    hubUrl?: string;
+    hubRegistered?: boolean;
+    shareableAddrs?: string[];
   }> {
     if (this.libp2p) {
       throw new Error("Network already started");
@@ -96,16 +126,24 @@ export class AimaNetwork {
 
     const privateKey = await this.loadOrCreatePrivateKey();
     const enableMdns = options?.enableMdns ?? true;
+    this.hubUrl = options?.hubUrl?.trim() || undefined;
+    const useHub = Boolean(this.hubUrl);
 
     const libp2p = await createLibp2p({
       privateKey,
       addresses: { listen: ["/ip4/0.0.0.0/tcp/0"] },
-      transports: [tcp()],
+      transports: useHub ? [tcp(), circuitRelayTransport()] : [tcp()],
       connectionEncrypters: [noise()],
       streamMuxers: [yamux()],
       peerDiscovery: enableMdns ? [mdns()] : [],
       services: {
         identify: identify(),
+        ...(useHub
+          ? {
+              autoNAT: autoNAT(),
+              dcutr: dcutr(),
+            }
+          : {}),
       },
     });
 
@@ -153,13 +191,29 @@ export class AimaNetwork {
       void this.gossipCapabilities().catch(() => {});
     }, 25_000);
 
+    let hubRegistered = false;
+    if (this.hubUrl) {
+      hubRegistered = await this.syncWithHub().catch(() => false);
+      this.hubTimer = setInterval(() => {
+        void this.syncWithHub();
+      }, 25_000);
+    }
+
     return {
       peerId: peerIdStr,
       listen: this.getListenAddresses(),
+      hubUrl: this.hubUrl,
+      hubRegistered,
+      shareableAddrs: this.getShareableListenAddresses(),
     };
   }
 
   async stop(): Promise<void> {
+    if (this.hubTimer) {
+      clearInterval(this.hubTimer);
+      this.hubTimer = null;
+    }
+    this.hubUrl = undefined;
     if (this.gossipTimer) {
       clearInterval(this.gossipTimer);
       this.gossipTimer = null;
@@ -203,6 +257,60 @@ export class AimaNetwork {
     });
   }
 
+  /** 向 Hub 登记 presence，并尝试连接返回的 relay / peers */
+  private async syncWithHub(): Promise<boolean> {
+    if (!this.libp2p || !this.hubUrl || !this.presenceProvider) return false;
+    const presence = this.presenceProvider();
+    const response = await putHubPresence(this.hubUrl, {
+      peerId: presence.peerId,
+      teamIds: presence.teamIds,
+      libp2pAddrs: this.getShareableListenAddresses(),
+      displayName: presence.displayName,
+    });
+    for (const relay of response.relays) {
+      try {
+        await this.dialMultiaddrString(relay.multiaddr);
+      } catch {
+        try {
+          await this.libp2p.dial(peerIdFromString(relay.peerId));
+        } catch {
+          /* relay may already be connected */
+        }
+      }
+    }
+    const self = this.getPeerId();
+    for (const peer of response.peers) {
+      if (peer.peerId === self) continue;
+      this.mergePeer(peer.peerId, {
+        peerId: peer.peerId,
+        displayName: peer.displayName ?? "unknown",
+        roles: [],
+        tags: [],
+        teamIds: peer.teamIds,
+        online: true,
+        connected: false,
+        discoveredVia: "hub",
+        reach: "internet",
+        lastSeen: peer.lastSeen,
+      });
+      try {
+        await this.libp2p.dial(peerIdFromString(peer.peerId));
+        this.mergePeer(peer.peerId, { connected: true, online: true });
+      } catch {
+        for (const addr of peer.libp2pAddrs) {
+          try {
+            await this.dialMultiaddrString(addr);
+            this.mergePeer(peer.peerId, { connected: true, online: true });
+            break;
+          } catch {
+            /* try next addr */
+          }
+        }
+      }
+    }
+    return true;
+  }
+
   private async dialDiscovered(peer: PeerInfo): Promise<void> {
     if (!this.libp2p) return;
     const id = peer.id;
@@ -211,8 +319,21 @@ export class AimaNetwork {
       return;
     }
     if (!peer.multiaddrs?.length) return;
-    await this.libp2p.dial(peer.multiaddrs);
-    this.mergePeer(id.toString(), { connected: true, online: true });
+    for (const ma of peer.multiaddrs) {
+      try {
+        await this.dialMultiaddrString(ma.toString());
+        this.mergePeer(id.toString(), { connected: true, online: true });
+        return;
+      } catch {
+        /* try next multiaddr */
+      }
+    }
+  }
+
+  /** libp2p 与 workspace 内 @multiformats/multiaddr 版本分叉时拨号 */
+  private async dialMultiaddrString(addr: string): Promise<void> {
+    if (!this.libp2p) return;
+    await this.libp2p.dial(addr as never);
   }
 
   async gossipCapabilities(): Promise<void> {

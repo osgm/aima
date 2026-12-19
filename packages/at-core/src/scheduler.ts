@@ -12,6 +12,8 @@ export interface SchedulerPeer {
   tags: string[];
   teamIds: string[];
   online: boolean;
+  /** libp2p 已连接（可单播 offer / 握手） */
+  connected: boolean;
   maxConcurrent: number;
   activeCount: number;
   tokenRemaining: number;
@@ -131,6 +133,18 @@ function buildReason(
         ? "局域网"
         : `互联网质量=${linkQuality}`;
   return `${tierLabel}; role/load=${roleScore}`;
+}
+
+export function pickPeerForWorkOrderExcluding(
+  wo: WorkOrder,
+  peers: SchedulerPeer[],
+  localPeerId: string,
+  leadPolicy: MemberPolicy,
+  net: DispatchNetworkOptions,
+  excludePeerIds: ReadonlySet<string>,
+): DispatchChoice | null {
+  const filtered = peers.filter((p) => !excludePeerIds.has(p.peerId));
+  return pickPeerForWorkOrder(wo, filtered, localPeerId, leadPolicy, net);
 }
 
 export function planAutoDispatch(

@@ -47,6 +47,7 @@ function peer(partial: Partial<SchedulerPeer> & Pick<SchedulerPeer, "peerId">): 
     tags: partial.tags ?? ["typescript"],
     teamIds: partial.teamIds ?? [],
     online: partial.online ?? true,
+    connected: partial.connected ?? true,
     maxConcurrent: partial.maxConcurrent ?? 2,
     activeCount: partial.activeCount ?? 0,
     tokenRemaining: partial.tokenRemaining ?? 50_000,

@@ -3,10 +3,22 @@ import type {
   DispatchHandshakeAckPayload,
   DispatchHandshakePayload,
 } from "./types.js";
-import type { MemberPolicyService } from "./member-policy.js";
+import { kindAllowedForPeer, type MemberPolicyService } from "./member-policy.js";
 import type { MissionService } from "./mission-service.js";
 
 const HANDSHAKE_TTL_MS = 5 * 60 * 1000;
+
+type LeadOfferLease = {
+  workOrderId: string;
+  peerId: string;
+  handshakeId: string;
+  expiresAt: number;
+};
+
+type MemberOfferLease = {
+  handshakeId: string;
+  expiresAt: number;
+};
 
 export class HandshakeService {
   private readonly acks = new Map<string, DispatchHandshakeAckPayload>();
@@ -14,6 +26,8 @@ export class HandshakeService {
     string,
     (ack: DispatchHandshakeAckPayload) => void
   >();
+  private readonly leadLeases = new Map<string, LeadOfferLease>();
+  private readonly memberLeases = new Map<string, MemberOfferLease>();
 
   recordAck(ack: DispatchHandshakeAckPayload): void {
     this.acks.set(ack.handshakeId, ack);
@@ -40,6 +54,68 @@ export class HandshakeService {
         resolve(ack);
       });
     });
+  }
+
+  /** Lead：握手成功后占用 offer 槽位直至过期或正式 offer */
+  storeLeadLease(
+    workOrderId: string,
+    peerId: string,
+    handshakeId: string,
+    expiresAtIso: string,
+  ): void {
+    const key = `${workOrderId}:${peerId}`;
+    this.leadLeases.set(key, {
+      workOrderId,
+      peerId,
+      handshakeId,
+      expiresAt: new Date(expiresAtIso).getTime(),
+    });
+  }
+
+  consumeLeadLease(
+    workOrderId: string,
+    peerId: string,
+    handshakeId: string,
+  ): boolean {
+    const key = `${workOrderId}:${peerId}`;
+    const lease = this.leadLeases.get(key);
+    if (!lease) return false;
+    if (Date.now() > lease.expiresAt) {
+      this.leadLeases.delete(key);
+      return false;
+    }
+    if (lease.handshakeId !== handshakeId) return false;
+    this.leadLeases.delete(key);
+    return true;
+  }
+
+  /** 成员：同一工单同时仅保留一条有效握手租约 */
+  reserveMemberLease(
+    workOrderId: string,
+    handshakeId: string,
+    expiresAtIso: string,
+  ): boolean {
+    const exp = new Date(expiresAtIso).getTime();
+    const cur = this.memberLeases.get(workOrderId);
+    if (cur && Date.now() < cur.expiresAt && cur.handshakeId !== handshakeId) {
+      return false;
+    }
+    this.memberLeases.set(workOrderId, { handshakeId, expiresAt: exp });
+    return true;
+  }
+
+  verifyMemberLease(workOrderId: string, handshakeId: string): boolean {
+    const cur = this.memberLeases.get(workOrderId);
+    if (!cur) return false;
+    if (Date.now() > cur.expiresAt) {
+      this.memberLeases.delete(workOrderId);
+      return false;
+    }
+    return cur.handshakeId === handshakeId;
+  }
+
+  releaseMemberLease(workOrderId: string): void {
+    this.memberLeases.delete(workOrderId);
   }
 
   createHandshakePayload(
@@ -113,6 +189,9 @@ export function evaluateDispatchHandshake(
   }
   if (payload.kind === "shell" && !policy.peerMayRunShell(payload.leadPeerId)) {
     return reject("shell_denied", "不允许来自该 Lead 的 shell 工单");
+  }
+  if (!kindAllowedForPeer(payload.kind, pol, payload.leadPeerId)) {
+    return reject("kind_denied", `不允许工单类型 ${payload.kind}`);
   }
 
   return {

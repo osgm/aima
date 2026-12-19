@@ -32,6 +32,8 @@ export interface Mission {
   leadPeerId: string;
   planVersion: number;
   repoRef: string | null;
+  recordSpaceRef: string | null;
+  recordSpaceGitRemote: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -73,6 +75,7 @@ export interface NodeProfile {
 
 /** Lead → 成员：跨节点工单邀约（M1） */
 export interface WorkOrderOfferPacket {
+  handshakeId?: string;
   mission: {
     id: string;
     title: string;
@@ -80,6 +83,8 @@ export interface WorkOrderOfferPacket {
     acceptance: string[];
     leadPeerId: string;
     repoRef: string | null;
+    planVersion: number;
+    recordSpaceRef?: string | null;
   };
   workOrder: WorkOrder;
 }
