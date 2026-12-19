@@ -19,7 +19,8 @@
 | 平台 | 方式 | 说明 |
 |------|------|------|
 | **GitHub** | `gh auth login` 或 SSH `git@github.com` | 当前账号 **osgm**（`gh auth status` 查看） |
-| **Gitee** | SSH `git@gitee.com` 或 HTTPS + 私人令牌 | 在 Gitee 个人设置添加 SSH 公钥（可与 GitHub 同钥） |
+| **Gitee** | SSH `git@gitee.com` 或 HTTPS + 私人令牌 | Gitee → 设置 → SSH 公钥：**添加本机公钥**（`~/.ssh/id_ed25519.pub`）；首次还需 `ssh-keyscan gitee.com >> ~/.ssh/known_hosts` |
+| **GitHub Actions** | `gh auth refresh -h github.com -s repo,workflow` | 若 push 拒绝更新 `.github/workflows/*`，需补 **workflow** scope 后重推 |
 
 远程命名约定：
 
