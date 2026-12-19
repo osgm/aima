@@ -1,5 +1,6 @@
 import type { AimaContext } from "@aima/core";
 import type { AimaNetwork, AimaWireMessage } from "@aima/network";
+import { getHostLanIps } from "@aima/network";
 
 export function attachNetworkHandlers(
   ctx: AimaContext,
@@ -14,6 +15,7 @@ export function attachNetworkHandlers(
       roles: node.roles,
       tags: node.tags,
       teamIds,
+      hostIps: getHostLanIps(),
     };
   });
 

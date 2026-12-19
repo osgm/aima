@@ -1,5 +1,15 @@
-import type { AimaContext, SchedulerPeer } from "@aima/core";
+import {
+  type AimaContext,
+  type SchedulerPeer,
+  resolveDispatchNetwork,
+  type DispatchNetworkOptions,
+  assertDispatchAllowed,
+  schedulerPeerFromSnapshot,
+} from "@aima/core";
 import type { AimaNetwork, RemotePeerView } from "@aima/network";
+
+export { resolveDispatchNetwork, assertDispatchAllowed };
+export type { DispatchNetworkOptions };
 
 export function buildSchedulerPeers(
   ctx: AimaContext,
@@ -21,6 +31,9 @@ export function buildSchedulerPeers(
     activeCount: localActive,
     tokenRemaining: policy.tokenBudgetPerHour,
     acceptWorkOrders: policy.acceptWorkOrders,
+    reach: "lan",
+    sameSubnet: true,
+    linkQuality: 100,
   };
 
   const remote = network
@@ -31,17 +44,25 @@ export function buildSchedulerPeers(
   return [local, ...remote.filter((p) => p.peerId !== node.peerId)];
 }
 
+export function schedulerPeerForRemote(
+  network: AimaNetwork,
+  peerId: string,
+): SchedulerPeer | null {
+  const p = network.getPeer(peerId);
+  if (!p) return null;
+  return peerViewToScheduler(p);
+}
+
 function peerViewToScheduler(p: RemotePeerView): SchedulerPeer {
-  return {
-    peerId: p.peerId,
-    displayName: p.displayName,
-    roles: p.roles,
-    tags: p.tags,
-    teamIds: p.teamIds,
-    online: p.online,
-    maxConcurrent: p.maxConcurrent ?? 1,
-    activeCount: p.activeCount ?? 0,
-    tokenRemaining: p.tokenRemaining ?? 0,
-    acceptWorkOrders: p.acceptWorkOrders ?? "manual",
-  };
+  return schedulerPeerFromSnapshot(p);
+}
+
+export function resolveLeadDispatchNet(
+  ctx: AimaContext,
+  enableInternet?: boolean,
+): DispatchNetworkOptions {
+  return resolveDispatchNetwork(
+    { enableInternet },
+    ctx.policy.getPolicy().enableInternetDispatch,
+  );
 }

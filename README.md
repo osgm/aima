@@ -43,7 +43,7 @@ npm run build
 
 1. 各端 `at_join_network` → `at_team_create` / `at_team_join`  
 2. 队友可 `at_set_member_policy`（`acceptWorkOrders: auto` 自动接单）  
-3. Lead：`at_mission_apply_plan` → **`at_mission_dispatch_auto`**（或手动 `at_work_order_offer`）  
+3. Lead：`at_mission_apply_plan` → **`at_mission_dispatch_auto`**（默认仅局域网；需广域时传 `enableInternet: true` 或策略 `enableInternetDispatch`）  
 4. 执行方 `at_work_order_next` → `at_work_order_complete`  
 
 数据目录：项目下 `.aima/aima.db`（已 gitignore）。

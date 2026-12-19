@@ -12,6 +12,8 @@ export interface PresencePayload {
   roles: MemberRole[];
   tags: string[];
   teamIds: string[];
+  /** 本机对外 IPv4（用于同网段判断） */
+  hostIps?: string[];
 }
 
 /** M2 Gossip：成员负载与接单意愿（周期性广播） */
@@ -33,6 +35,8 @@ export type AimaWireMessage =
     }
   | { type: "work_order_result"; payload: WorkOrderResultPacket };
 
+export type PeerReach = "lan" | "internet";
+
 export interface RemotePeerView extends PresencePayload {
   online: boolean;
   lastSeen: string;
@@ -40,4 +44,10 @@ export interface RemotePeerView extends PresencePayload {
   activeCount?: number;
   tokenRemaining?: number;
   acceptWorkOrders?: "manual" | "auto";
+  reach?: PeerReach;
+  sameSubnet?: boolean;
+  linkQuality?: number;
+  remoteIp?: string | null;
+  lastRttMs?: number;
+  discoveredVia?: "mdns" | "dial";
 }

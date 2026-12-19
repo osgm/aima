@@ -5,7 +5,12 @@ import { createAimaCore, type AimaContext } from "@aima/core";
 import { AimaNetwork } from "@aima/network";
 import { z } from "zod";
 import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
-import { buildSchedulerPeers } from "./scheduler-bridge.js";
+import {
+  buildSchedulerPeers,
+  resolveLeadDispatchNet,
+  schedulerPeerForRemote,
+  assertDispatchAllowed,
+} from "./scheduler-bridge.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -104,7 +109,11 @@ async function main(): Promise<void> {
     "at_list_peers",
     "局域网已发现的 AT 节点",
     {},
-    async () => jsonText({ peers: network?.listPeers() ?? [] }),
+    async () =>
+      jsonText({
+        peers: network?.listPeers() ?? [],
+        hint: "reach/sameSubnet/linkQuality 用于派发优先级",
+      }),
   );
 
   server.tool(
@@ -117,6 +126,7 @@ async function main(): Promise<void> {
       trustLan: z.boolean().optional(),
       trustedPeerIds: z.array(z.string()).optional(),
       allowShellFromUntrusted: z.boolean().optional(),
+      enableInternetDispatch: z.boolean().optional(),
       roles: z
         .array(
           z.enum([
@@ -239,27 +249,37 @@ async function main(): Promise<void> {
 
   server.tool(
     "at_mission_dispatch_auto",
-    "按角色/标签/负载自动指派（需 at_join_network；可选 teamId 过滤）",
+    "自动指派：局域网→同网段→（可选）互联网按 linkQuality",
     {
       missionId: z.string(),
       teamId: z.string().optional(),
+      enableInternet: z
+        .boolean()
+        .optional()
+        .describe("是否启用互联网节点；默认 false 或用策略 enableInternetDispatch"),
     },
-    async ({ missionId, teamId }) => {
-      const net = getNetwork();
-      const peers = buildSchedulerPeers(ctx, net, teamId);
+    async ({ missionId, teamId, enableInternet }) => {
+      const netwk = getNetwork();
+      const peers = buildSchedulerPeers(ctx, netwk, teamId);
       const leadPolicy = ctx.policy.getPolicy();
+      const dispatchNet = resolveLeadDispatchNet(ctx, enableInternet);
       const plan = ctx.missions.autoDispatchPlan(
         missionId,
         peers,
         leadPolicy,
+        dispatchNet,
       );
       for (const remote of plan.remoteOffers) {
-        await net.send(remote.peerId, {
+        await netwk.send(remote.peerId, {
           type: "work_order_offer",
           payload: remote.packet,
         });
       }
-      return jsonText({ ...plan, peersUsed: peers.length });
+      return jsonText({
+        ...plan,
+        dispatchNet,
+        peersUsed: peers.length,
+      });
     },
   );
 
@@ -269,12 +289,16 @@ async function main(): Promise<void> {
     {
       workOrderId: z.string(),
       peerId: z.string(),
+      enableInternet: z.boolean().optional(),
     },
-    async ({ workOrderId, peerId }) => {
+    async ({ workOrderId, peerId, enableInternet }) => {
+      const netwk = getNetwork();
+      const dispatchNet = resolveLeadDispatchNet(ctx, enableInternet);
+      const snap = schedulerPeerForRemote(netwk, peerId);
+      if (snap) assertDispatchAllowed(snap, ctx.missions.getOrCreateNodeProfile().peerId, dispatchNet);
       const packet = ctx.missions.prepareRemoteOffer(workOrderId, peerId);
-      const net = getNetwork();
-      await net.send(peerId, { type: "work_order_offer", payload: packet });
-      return jsonText({ sent: true, packet });
+      await netwk.send(peerId, { type: "work_order_offer", payload: packet });
+      return jsonText({ sent: true, dispatchNet, packet });
     },
   );
 

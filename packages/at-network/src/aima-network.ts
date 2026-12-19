@@ -23,6 +23,12 @@ import {
   type PresencePayload,
   type RemotePeerView,
 } from "./messages.js";
+import {
+  classifyPeerIp,
+  extractIpv4FromMultiaddr,
+  linkQualityScore,
+  refineReachWithPeerHosts,
+} from "./net-reach.js";
 
 export type MessageHandler = (msg: AimaWireMessage, fromPeerId: string) => void;
 
@@ -69,6 +75,10 @@ export class AimaNetwork {
     return [...this.peers.values()].filter((p) => p.peerId !== self);
   }
 
+  getPeer(peerId: string): RemotePeerView | undefined {
+    return this.peers.get(peerId);
+  }
+
   async start(options?: { enableMdns?: boolean }): Promise<{
     peerId: string;
     listen: string[];
@@ -99,8 +109,14 @@ export class AimaNetwork {
 
     libp2p.addEventListener("peer:connect", (evt) => {
       const remote = evt.detail.toString();
+      this.refreshPeerReach(remote, "dial");
       void this.sendPresenceTo(remote).catch(() => {});
       void this.sendCapabilityTo(remote).catch(() => {});
+    });
+
+    libp2p.addEventListener("peer:discovery", (evt) => {
+      const remote = evt.detail.id.toString();
+      this.refreshPeerReach(remote, "mdns");
     });
 
     libp2p.addEventListener("peer:disconnect", (evt) => {
@@ -142,11 +158,20 @@ export class AimaNetwork {
 
   async send(peerIdStr: string, message: AimaWireMessage): Promise<void> {
     if (!this.libp2p) throw new Error("Network not started");
+    const t0 = Date.now();
     const stream = await this.libp2p.dialProtocol(peerIdFromString(peerIdStr), [
       AIMA_PROTOCOL_ID,
     ]);
     await this.writeMessage(stream, message);
     await stream.close();
+    const rttMs = Date.now() - t0;
+    const prev = this.peers.get(peerIdStr);
+    const reach = prev?.reach ?? "lan";
+    const sameSubnet = prev?.sameSubnet ?? false;
+    this.mergePeer(peerIdStr, {
+      lastRttMs: rttMs,
+      linkQuality: linkQualityScore(reach, sameSubnet, rttMs),
+    });
   }
 
   async sendPresenceTo(peerIdStr: string): Promise<void> {
@@ -189,10 +214,21 @@ export class AimaNetwork {
         if (!line) continue;
         const msg = JSON.parse(line) as AimaWireMessage;
         if (msg.type === "presence") {
+          const base = classifyPeerIp(
+            this.peers.get(remotePeerId)?.remoteIp ?? null,
+          );
+          const refined = refineReachWithPeerHosts(
+            base,
+            msg.payload.hostIps,
+          );
           this.mergePeer(remotePeerId, {
             ...msg.payload,
             online: true,
             lastSeen: new Date().toISOString(),
+            reach: refined.reach,
+            sameSubnet: refined.sameSubnet,
+            remoteIp: refined.remoteIp,
+            linkQuality: refined.linkQuality,
           });
         }
         if (msg.type === "capability") {
@@ -222,6 +258,37 @@ export class AimaNetwork {
         stream.addEventListener("drain", () => resolve(), { once: true });
       });
     }
+  }
+
+  private refreshPeerReach(
+    peerId: string,
+    discoveredVia: "mdns" | "dial",
+  ): void {
+    if (!this.libp2p) return;
+    const conns = this.libp2p.getConnections(peerIdFromString(peerId));
+    let ip: string | null = null;
+    if (conns.length > 0) {
+      ip = extractIpv4FromMultiaddr(conns[0].remoteAddr.toString());
+    }
+    let info = classifyPeerIp(ip);
+    if (discoveredVia === "mdns" && info.reach === "lan") {
+      info = {
+        ...info,
+        linkQuality: Math.min(
+          100,
+          linkQualityScore("lan", info.sameSubnet) + 4,
+        ),
+      };
+    }
+    this.mergePeer(peerId, {
+      reach: info.reach,
+      sameSubnet: info.sameSubnet,
+      remoteIp: info.remoteIp,
+      linkQuality: info.linkQuality,
+      discoveredVia,
+      online: true,
+      lastSeen: new Date().toISOString(),
+    });
   }
 
   private mergePeer(

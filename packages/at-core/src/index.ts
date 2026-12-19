@@ -9,8 +9,15 @@ export {
   planAutoDispatch,
   pickPeerForWorkOrder,
   scorePeerForWorkOrder,
+  assertDispatchAllowed,
 } from "./scheduler.js";
-export type { SchedulerPeer, DispatchChoice } from "./scheduler.js";
+export type { SchedulerPeer, DispatchChoice, PeerReach } from "./scheduler.js";
+export {
+  DEFAULT_DISPATCH_NETWORK,
+  resolveDispatchNetwork,
+} from "./dispatch-options.js";
+export type { DispatchNetworkOptions } from "./dispatch-options.js";
+export { schedulerPeerFromSnapshot } from "./scheduler-peer.js";
 
 import path from "node:path";
 import { openDatabase } from "./db.js";

@@ -13,6 +13,7 @@ import type {
   WorkOrderResultPacket,
   WorkOrderStatus,
 } from "./types.js";
+import type { DispatchNetworkOptions } from "./dispatch-options.js";
 import type { DispatchChoice, SchedulerPeer } from "./scheduler.js";
 import { planAutoDispatch } from "./scheduler.js";
 import type { MemberPolicy } from "./member-policy.js";
@@ -297,6 +298,7 @@ export class MissionService {
     missionId: string,
     peers: SchedulerPeer[],
     leadPolicy: MemberPolicy,
+    netOptions: DispatchNetworkOptions,
   ): {
     choices: DispatchChoice[];
     localAccepted: WorkOrder[];
@@ -315,6 +317,7 @@ export class MissionService {
       node.peerId,
       leadPolicy,
       depsOk,
+      netOptions,
     );
 
     const localAccepted: WorkOrder[] = [];

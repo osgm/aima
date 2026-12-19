@@ -10,6 +10,8 @@ export interface MemberPolicy {
   trustLan: boolean;
   trustedPeerIds: string[];
   allowShellFromUntrusted: boolean;
+  /** Lead 自动派发默认是否启用互联网节点（可被 MCP 参数覆盖） */
+  enableInternetDispatch: boolean;
 }
 
 const DEFAULT_POLICY: MemberPolicy = {
@@ -19,6 +21,7 @@ const DEFAULT_POLICY: MemberPolicy = {
   trustLan: true,
   trustedPeerIds: [],
   allowShellFromUntrusted: false,
+  enableInternetDispatch: false,
 };
 
 export class MemberPolicyService {

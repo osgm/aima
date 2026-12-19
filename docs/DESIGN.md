@@ -413,11 +413,20 @@ sequenceDiagram
 
 ### 9.2 指派优先级（建议）
 
+**网络梯队（已实现于 `at_mission_dispatch_auto`）**
+
+1. **局域网同网段**（`sameSubnet` + 私网 IP）  
+2. **局域网其他网段**（私网但非同子网）  
+3. **互联网**（仅当 `enableInternet: true` 或策略 `enableInternetDispatch`）；同梯队内按 `linkQuality`（RTT 等）再按角色/标签/负载  
+
+默认 **`enableInternet: false`**，避免无意把工单派到广域节点。
+
+**队内打分**
+
 1. 角色匹配 + 标签匹配  
 2. 队友信任等级（Team 内 pinned > lan）  
 3. 负载与 `tokenRemaining` 是否覆盖 `estTokens`  
-4. 同 Mission 已接过上下游工单的成员（上下文连贯），或刻意打散防单点  
-5. Lead 本机兜底（团队仅一人时自动本地闭环）
+4. Lead 本机兜底（团队仅一人时自动本地闭环）
 
 ### 9.3 失败与重试
 
