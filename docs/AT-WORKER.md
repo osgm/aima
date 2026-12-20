@@ -28,6 +28,8 @@ npx -y --package=@aitama/mcp@latest at-worker
 | `AIMA_WORKER_POLL_MS` | 轮询间隔，默认 `3000` |
 | `AIMA_WORKER_MISSION_ID` | 仅处理指定 Mission |
 | `AIMA_WORKER_JOIN_NETWORK` | `1` 强制入网；`0` 仅本机库 |
+| `AIMA_HUB_WSS_TEAM_ID` | Hub 编组 UUID；与 `AIMA_HUB_URL` 同设则自动 `mission.updated` 同步 |
+| `AIMA_HUB_WSS_SYNC` | 默认同步到 SQLite；`0` 仅收事件不落库 |
 | `AIMA_WORKER_DRY_RUN` | `1` 只打印将执行的工单，不 `complete` |
 | `AIMA_WORKER_REQUIRE_EXEC` | 默认 **true**（未配置 EXEC 时不假完成，退回 `accepted`） |
 | `AIMA_WORKER_ALLOW_PLACEHOLDER_COMPLETE` | `1` 时允许无 EXEC 占位 complete（仅联调） |

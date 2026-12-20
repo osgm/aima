@@ -8,6 +8,14 @@
 
 - 安装示例默认改为 `@aitama/mcp@latest`（全局安装与 npx），不再引导钉死某一发布版本。
 
+## [0.0.10] - 2026-12-20
+
+### Added
+
+- MCP：`at_hub_team_create` / `at_hub_team_join` / `at_hub_wss_watch|stop|status`。
+- `@aitama/core` **0.0.8**：`syncFromHubSnapshot`；`hubFallback` / WSS 自动落库。
+- Worker / MCP：`AIMA_HUB_WSS_TEAM_ID` 自动订阅 Hub 信令。
+
 ## [0.0.9] - 2026-12-20
 
 ### Added

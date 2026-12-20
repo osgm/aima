@@ -6,12 +6,12 @@
     "type": "git",
     "url": "https://github.com/osgm/aima"
   },
-  "version": "0.0.9",
+  "version": "0.0.10",
   "packages": [
     {
       "registry": "npm",
       "name": "@aitama/mcp",
-      "version": "^0.0.9",
+      "version": "^0.0.10",
       "bin": {
         "at-mcp": "./bin/run.mjs",
         "at-worker": "./bin/worker.mjs"

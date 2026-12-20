@@ -9,6 +9,7 @@ import { AimaNetwork, type AimaNetwork as AimaNetworkType } from "@aitama/networ
 import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
 import { ensureAimaNetwork, resolveNetworkEnv } from "./network-bootstrap.js";
 import { loadAndApplyRuntimeConfig } from "./runtime-config.js";
+import { tryStartHubWssFromEnv } from "./hub-wss-manager.js";
 
 export interface WorkerLoopOptions {
   dataDir?: string;
@@ -176,10 +177,12 @@ export async function runAimaWorkerLoop(
     );
     network = created.network;
     attachNetworkHandlers(ctx, network);
+    tryStartHubWssFromEnv(ctx);
     console.error(
       `[at-worker] network peer=${network.getPeerId()} pollMs=${pollMs}`,
     );
   } else {
+    tryStartHubWssFromEnv(ctx);
     console.error(`[at-worker] local-only loop pollMs=${pollMs}`);
   }
 

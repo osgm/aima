@@ -6,8 +6,8 @@
 
 | 代号 | 范围 | 状态 |
 |------|------|------|
-| **H2.1** | Ed25519 `X-AT-*`、Hub Team/Mission 会话 CRUD、Mission `PATCH` + etag | 🚧 进行中 |
-| **H2.2** | Hub WSS `team/{id}/signal`、`mission.updated` 推送 | 🚧 进行中 |
+| **H2.1** | Ed25519 `X-AT-*`、Hub Team/Mission 会话 CRUD、Mission `PATCH` + etag | ✅ |
+| **H2.2** | Hub WSS + MCP `at_hub_wss_watch` / 成员 `syncFromHubSnapshot` | ✅ |
 | **H2.3** | Seed 索引 + Hub blob `PUT/GET`、客户端 `@aitama/seed` | 🚧 进行中 |
 | **H2.4** | GossipSub 主题常量 + 特性开关（`AIMA_GOSSIP=1` 占位） | 📋 骨架 |
 | **H2.5** | GitHub Webhook → Mission 草案、`POST /v1/webhooks/github` | 📋 骨架 |

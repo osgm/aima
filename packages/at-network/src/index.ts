@@ -19,6 +19,7 @@ export {
   type PutPresenceResponse,
   type HubMissionSnapshot,
   createHubTeam,
+  joinHubTeam,
   registerHubSeed,
   putHubBlob,
 } from "./hub-client.js";

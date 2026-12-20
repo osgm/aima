@@ -135,6 +135,32 @@ export async function putHubPresence(
   return (await res.json()) as PutPresenceResponse;
 }
 
+export async function joinHubTeam(
+  hubUrl: string,
+  body: { inviteCode: string; peerId: string; publicKeyPem: string },
+): Promise<{
+  teamId: string;
+  inviteCode: string;
+  wssUrl: string;
+}> {
+  const path = "/v1/teams/join";
+  const raw = JSON.stringify(body);
+  const res = await hubFetch(hubUrl, path, {
+    method: "POST",
+    headers: hubHeaders("POST", path, raw),
+    body: raw,
+    peerId: body.peerId,
+  });
+  if (!res.ok) {
+    throw new Error(`hub join team: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()) as {
+    teamId: string;
+    inviteCode: string;
+    wssUrl: string;
+  };
+}
+
 export async function createHubTeam(
   hubUrl: string,
   body: { leadPeerId: string; name?: string; publicKeyPem?: string },

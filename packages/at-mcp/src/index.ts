@@ -9,8 +9,15 @@ import {
   AimaError,
   type AimaContext,
   isAimaError,
+  loadOrCreateAtIdentity,
 } from "@aitama/core";
-import { AimaNetwork, fetchHubHealth, getHubMission } from "@aitama/network";
+import {
+  AimaNetwork,
+  createHubTeam,
+  fetchHubHealth,
+  getHubMission,
+  joinHubTeam,
+} from "@aitama/network";
 import {
   maybeAutoPublishMission,
   publishMissionToHub,
@@ -55,6 +62,13 @@ import {
   installCursorAgentRules,
   resolveAimaRepoRoot,
 } from "./agent-rules-install.js";
+import { hubSnapshotToSync } from "./hub-mission-sync.js";
+import {
+  hubWssWatchStatus,
+  startHubWssWatch,
+  stopHubWssWatch,
+  tryStartHubWssFromEnv,
+} from "./hub-wss-manager.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -214,6 +228,96 @@ async function main(): Promise<void> {
       const ok = await fetchHubHealth(target);
       return jsonText({ ok, hubUrl: target });
     },
+  );
+
+  server.tool(
+    "at_hub_team_create",
+    "在 Hub 创建互联网编组（inviteCode + WSS 房间）；可选登记本机 Ed25519 公钥",
+    {
+      name: z.string().optional(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ name, hubUrl }) => {
+      const url =
+        hubUrl ?? network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+      if (!url) throw new Error("hubUrl or AIMA_HUB_URL required");
+      const node = ctx.missions.getOrCreateNodeProfile();
+      const id = loadOrCreateAtIdentity(ctx.dataDir);
+      const hubTeam = await createHubTeam(url, {
+        leadPeerId: node.peerId,
+        name: name ?? "AT Team",
+        publicKeyPem: id.publicKeyPem,
+      });
+      return jsonText({
+        ...hubTeam,
+        peerId: node.peerId,
+        hint: "队友 at_hub_team_join；成员 at_hub_wss_watch({ teamId })；Mission 发布需 snapshot.teamId",
+      });
+    },
+  );
+
+  server.tool(
+    "at_hub_team_join",
+    "凭 Hub 邀请码入队并登记公钥（AIMA_HUB_REQUIRE_SIG=1 时必需）",
+    {
+      inviteCode: z.string(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ inviteCode, hubUrl }) => {
+      const url =
+        hubUrl ?? network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+      if (!url) throw new Error("hubUrl or AIMA_HUB_URL required");
+      const node = ctx.missions.getOrCreateNodeProfile();
+      const id = loadOrCreateAtIdentity(ctx.dataDir);
+      const team = await joinHubTeam(url, {
+        inviteCode,
+        peerId: node.peerId,
+        publicKeyPem: id.publicKeyPem,
+      });
+      return jsonText({
+        ...team,
+        peerId: node.peerId,
+        hint: "at_hub_wss_watch({ teamId }) 收 mission.updated",
+      });
+    },
+  );
+
+  server.tool(
+    "at_hub_wss_watch",
+    "订阅 Hub Team WSS；mission.updated 时可选拉取快照并 syncFromHubSnapshot",
+    {
+      teamId: z.string(),
+      hubUrl: z.string().url().optional(),
+      wssUrl: z.string().url().optional(),
+      syncToLocal: z.boolean().optional(),
+    },
+    async ({ teamId, hubUrl, wssUrl, syncToLocal }) => {
+      const url =
+        hubUrl ?? network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+      if (!url) throw new Error("hubUrl or AIMA_HUB_URL required");
+      const started = startHubWssWatch({
+        ctx,
+        hubUrl: url,
+        teamId,
+        wssUrl,
+        syncToLocal: syncToLocal ?? true,
+      });
+      return jsonText(started);
+    },
+  );
+
+  server.tool(
+    "at_hub_wss_stop",
+    "停止 Hub WSS 订阅",
+    { teamId: z.string().optional() },
+    async ({ teamId }) => jsonText(stopHubWssWatch(teamId)),
+  );
+
+  server.tool(
+    "at_hub_wss_status",
+    "当前 WSS 订阅与最近事件",
+    {},
+    async () => jsonText(hubWssWatchStatus()),
   );
 
   server.tool(
@@ -783,8 +887,12 @@ async function main(): Promise<void> {
     {
       missionId: z.string(),
       hubUrl: z.string().url().optional(),
+      applyLocal: z
+        .boolean()
+        .optional()
+        .describe("true：写入本地 SQLite（成员 WSS 同款逻辑）"),
     },
-    async ({ missionId, hubUrl }) => {
+    async ({ missionId, hubUrl, applyLocal }) => {
       const url =
         hubUrl ??
         network?.getHubUrl() ??
@@ -793,6 +901,17 @@ async function main(): Promise<void> {
       const snapshot = await getHubMission(url, missionId);
       if (!snapshot) {
         return jsonText({ found: false, missionId, hubUrl: url });
+      }
+      if (applyLocal) {
+        const synced = ctx.missions.syncFromHubSnapshot(
+          hubSnapshotToSync(snapshot),
+        );
+        return jsonText({
+          found: true,
+          hubUrl: url,
+          snapshot,
+          applied: synced,
+        });
       }
       return jsonText({ found: true, hubUrl: url, snapshot });
     },
@@ -928,7 +1047,17 @@ async function main(): Promise<void> {
         if (url) {
           const snapshot = await getHubMission(url, missionId);
           if (snapshot) {
-            return jsonText({ source: "hub", hubUrl: url, snapshot });
+            const synced = ctx.missions.syncFromHubSnapshot(
+              hubSnapshotToSync(snapshot),
+            );
+            return jsonText({
+              source: "hub",
+              hubUrl: url,
+              snapshot,
+              applied: synced,
+              mission: synced.mission,
+              workOrders: ctx.missions.listWorkOrdersForMission(missionId),
+            });
           }
         }
       }
@@ -1265,6 +1394,8 @@ async function main(): Promise<void> {
       console.error("[aima-at] auto-join failed", err);
     }
   }
+
+  tryStartHubWssFromEnv(ctx);
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

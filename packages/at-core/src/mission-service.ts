@@ -1136,6 +1136,98 @@ export class MissionService {
     return w;
   }
 
+  /**
+   * 从 Hub 快照合并 Mission/工单（成员看板；不覆盖本机 running 工单）。
+   */
+  syncFromHubSnapshot(snapshot: import("./types.js").HubMissionSyncSnapshot): {
+    mission: Mission;
+    workOrdersSynced: number;
+  } {
+    const missionId = snapshot.missionId;
+    const now = new Date().toISOString();
+    let mission = this.loadMission(missionId);
+    if (!mission) {
+      mission = {
+        id: missionId,
+        title: snapshot.title,
+        intent: snapshot.intent,
+        acceptance: snapshot.acceptance ?? [],
+        state: snapshot.state,
+        leadPeerId: snapshot.leadPeerId,
+        planVersion: snapshot.planVersion,
+        repoRef: snapshot.repoRef ?? null,
+        recordSpaceRef:
+          snapshot.recordSpaceRef ?? `aima://missions/${missionId}`,
+        recordSpaceGitRemote: null,
+        teamId: snapshot.teamId ?? null,
+        createdAt: snapshot.updatedAt ?? now,
+        updatedAt: snapshot.updatedAt ?? now,
+      };
+      this.insertMission(mission);
+      ensureMissionRecordLayout(this.dataDir, mission);
+    } else if (snapshot.planVersion >= mission.planVersion) {
+      mission = {
+        ...mission,
+        title: snapshot.title,
+        intent: snapshot.intent,
+        acceptance: snapshot.acceptance ?? mission.acceptance,
+        state: snapshot.state,
+        leadPeerId: snapshot.leadPeerId,
+        planVersion: snapshot.planVersion,
+        repoRef: snapshot.repoRef ?? mission.repoRef,
+        recordSpaceRef: snapshot.recordSpaceRef ?? mission.recordSpaceRef,
+        teamId: snapshot.teamId ?? mission.teamId,
+        updatedAt: snapshot.updatedAt ?? now,
+      };
+      this.updateMission(mission);
+    }
+
+    let workOrdersSynced = 0;
+    for (const row of snapshot.workOrders ?? []) {
+      const kind = row.kind;
+      const status = row.status;
+      const local = this.loadWorkOrder(row.id);
+      if (!local) {
+        const wo: WorkOrder = {
+          id: row.id,
+          missionId,
+          title: row.title,
+          kind,
+          assignedRole: null,
+          assigneePeerId: row.assigneePeerId,
+          deps: [],
+          requiredTags: [],
+          estTokens: null,
+          priority: 0,
+          status,
+          resultSummary: null,
+          branch: null,
+          lastProgressAt: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        this.insertWorkOrder(wo);
+        workOrdersSynced += 1;
+        continue;
+      }
+      if (local.status === "running") continue;
+      const merged: WorkOrder = {
+        ...local,
+        title: row.title,
+        kind,
+        assigneePeerId: row.assigneePeerId,
+        status:
+          local.status === "accepted" && status === "planned"
+            ? local.status
+            : status,
+        updatedAt: now,
+      };
+      this.updateWorkOrderRow(merged);
+      workOrdersSynced += 1;
+    }
+    return { mission: mission!, workOrdersSynced };
+  }
+
   private upsertMissionFromRemote(
     snapshot: WorkOrderOfferPacket["mission"],
   ): void {

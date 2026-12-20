@@ -78,6 +78,28 @@ export interface NodeProfile {
   tags: string[];
 }
 
+/** Hub Mission 快照 → 本地库同步（成员 WSS / hubFallback 落库） */
+export interface HubMissionSyncSnapshot {
+  missionId: string;
+  leadPeerId: string;
+  title: string;
+  intent: string;
+  planVersion: number;
+  state: MissionState;
+  teamId?: string | null;
+  recordSpaceRef?: string | null;
+  repoRef?: string | null;
+  acceptance?: string[];
+  updatedAt: string;
+  workOrders?: {
+    id: string;
+    title: string;
+    status: WorkOrderStatus;
+    assigneePeerId: string | null;
+    kind: WorkOrderKind;
+  }[];
+}
+
 /** Lead → 成员：跨节点工单邀约（M1） */
 export interface WorkOrderOfferPacket {
   handshakeId?: string;

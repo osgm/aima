@@ -40,11 +40,25 @@
 
 ---
 
+### `at_hub_team_create` / `at_hub_team_join`
+
+在 Hub 创建或加入 **互联网编组**（`inviteCode`、`wssUrl`）。自动使用 `.aima/at-identity.json` 登记 Ed25519 公钥。
+
+Lead：`at_hub_team_create` → `at_mission_start` 时在快照中带 `teamId`（`at_mission_hub_publish`）。
+
+成员：`at_hub_team_join` → `at_hub_wss_watch({ teamId })` 订阅 `mission.updated` 并 **自动 sync 到本地库**。
+
+环境变量：`AIMA_HUB_WSS_TEAM_ID` + `AIMA_HUB_URL` 可在 MCP/Worker 启动时自动 `watch`；`AIMA_HUB_WSS_SYNC=0` 关闭落库。
+
+### `at_hub_wss_watch` / `at_hub_wss_stop` / `at_hub_wss_status`
+
+管理 Hub WebSocket 信令订阅。
+
 ### `at_mission_hub_publish` / `at_mission_hub_fetch`
 
 向 Hub 写入 / 拉取 Mission 快照（含工单摘要）。Lead 可用 `AIMA_HUB_AUTO_PUBLISH=true` 在计划/派发/完成时自动写入。
 
-`at_mission_get` 支持 `hubFallback: true`：本地无 Mission 时从 Hub 只读恢复。
+`at_mission_hub_fetch` 支持 `applyLocal: true` 落库。`at_mission_get({ hubFallback: true })` 会从 Hub 拉取并 **syncFromHubSnapshot**。
 
 ---
 
