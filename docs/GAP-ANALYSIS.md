@@ -14,10 +14,10 @@
 | P2P 组队 / 工单 | ~90% | offer/accept/result/cancel、Team sync |
 | 调度 / Policy | ~85% | preflight、握手租约、priority、capacity |
 | 握手 / 记录空间 | ~85% | 本地 Git 记录仓 |
-| Hub H1 | ~70% | Presence、Mission 快照、Relay |
+| Hub H1–H2 | ~82% | H2：Team/WSS/Seed/签名；见 [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) |
 | 成员体验 | ~90% | 规则模板、bootstrap、配置页 v0.3、at-worker |
-| GossipSub / 子协议 | 刻意未做 | 单播够用，见 [DESIGN.md](./DESIGN.md) §6 |
-| 应用层签名 | 未做 | 仍依赖 Noise |
+| GossipSub / 子协议 | 骨架 | `AIMA_GOSSIP=1` 占位；单播仍默认 |
+| 应用层签名 | H2 | Ed25519 Hub `X-AT-*`；P2P 仍 Noise |
 | 测试 | ~88% | 单测 + 双库 E2E + P2P E2E（mDNS + 直拨回退、`AIMA_SKIP_P2P_E2E`） |
 | 发布 | ✅ | npm `@aitama/core@0.0.6` / `network@0.0.5` / `mcp@0.0.8` |
 
@@ -38,11 +38,10 @@
 
 | 项 | 说明 |
 |----|------|
-| Hub WSS / 会话 CRUD / 种子 blob / Ed25519 | [HUB-SERVER.md](./HUB-SERVER.md) 草案 |
-| GossipSub、IPFS CID | 规模化 |
-| 各 Host 官方 Executor SDK | `@aitama/executor` 仅 `runWorkerExecCommand` |
-| GitHub/Jira Webhook → Mission | 集成层 |
-| MCP Registry / topics | [OSS-STANDARD.md](./OSS-STANDARD.md) |
+| GossipSub 实装、IPFS 节点 | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.8 |
+| Jira Webhook、Hub Redis 扩展 | H2 后期 |
+| Executor 各 Host SDK 二进制 | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) |
+| MCP Registry 上架 | 清单见 `registry/mcp-server.json` |
 
 ---
 
@@ -51,7 +50,8 @@
 ```
 M0–M2.5 + H1 + 成员 Worker + 配置页  ✅
 增量 apply_plan + P2P E2E + 错误码     ✅
-Hub 增强 / 外仓集成                    按需
+Hub H2（WSS/Seed/签名）                🚧 已启动
+Gossip 实装 / IPFS / Registry 上架      按需
 ```
 
 ---

@@ -18,7 +18,14 @@ export {
   type HubPresenceRegistration,
   type PutPresenceResponse,
   type HubMissionSnapshot,
+  createHubTeam,
+  registerHubSeed,
+  putHubBlob,
 } from "./hub-client.js";
+export { connectHubTeamSignal } from "./hub-wss.js";
+export type { HubWssEvent } from "./hub-types-wss.js";
+export { AIMA_GOSSIP_TOPICS } from "./gossip-topics.js";
+export { createGossipBridge, gossipEnabledFromEnv } from "./gossip-bridge.js";
 export { resolveAdvertisedLibp2pAddrs } from "./advertise.js";
 export {
   classifyPeerIp,

@@ -44,6 +44,7 @@ export function buildHubMissionSnapshot(
     recordSpaceRef: mission.recordSpaceRef,
     repoRef: mission.repoRef,
     acceptance: mission.acceptance,
+    teamId: mission.teamId,
     updatedAt: mission.updatedAt,
     workOrders,
   };

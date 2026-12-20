@@ -15,7 +15,12 @@
 | NAT | `autoNAT` + `dcutr` | 配置 Hub 入网时客户端启用打洞（仍依赖 Relay 兜底） |
 | 一键本机 | `npm run dev:stack` | 见 [README §跨网](../README.md) |
 
-未实现：WSS Mission 推送、会话 CRUD、种子 blob、Ed25519 `X-AT-Sig`（见下文 API 草案）。
+| H2（进行中） | `@aitama/hub` 0.0.2 | Team `POST /v1/teams` + `join`；Mission `PATCH` + etag；WSS `/v1/teams/{id}/signal`；Seed + `blobs`；GitHub Webhook 草案；Ed25519 可选 `AIMA_HUB_REQUIRE_SIG` |
+| 客户端 | `@aitama/core` 0.0.7 | `at-identity.json` + `X-AT-*` 签名 |
+| 种子 | `@aitama/seed` 0.0.1 | `publishWorkOrderArtifact`（sha256 CID + Hub mirror） |
+| Gossip | `@aitama/network` | 主题常量 + `AIMA_GOSSIP=1` 占位桥 |
+
+未实现：GossipSub 实装、IPFS 全节点、Hub 多副本 Redis、Jira Webhook、Relay token 签发。
 
 ---
 

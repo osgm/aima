@@ -31,6 +31,13 @@ export {
   commitRecordSpace,
 } from "./record-space-git.js";
 export { AimaError, isAimaError } from "./errors.js";
+export {
+  loadOrCreateAtIdentity,
+  buildAtAuthCanonical,
+  verifyAtAuthSignature,
+  type AtIdentitySigner,
+  type StoredAtIdentity,
+} from "./peer-identity.js";
 export type { AimaErrorCode } from "./errors.js";
 export { depsSatisfied, hasCycle } from "./mission-service.js";
 export {

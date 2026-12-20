@@ -1,3 +1,5 @@
+import { hubAuthHeaders, hubFetch } from "./hub-fetch.js";
+
 export type HubRelayInfo = {
   peerId: string;
   multiaddr: string;
@@ -31,21 +33,18 @@ function hubBase(hubUrl: string): string {
   return hubUrl.replace(/\/$/, "");
 }
 
-function hubHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  const token = process.env.AIMA_HUB_TOKEN?.trim();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  return headers;
+function hubHeaders(
+  method: string,
+  path: string,
+  bodyUtf8: string,
+): Record<string, string> {
+  return hubAuthHeaders(method, path, bodyUtf8);
 }
 
 export async function fetchHubHealth(hubUrl: string): Promise<boolean> {
   try {
     const res = await fetch(`${hubBase(hubUrl)}/health`, {
-      headers: hubHeaders(),
+      headers: hubAuthHeaders("GET", "/health", ""),
     });
     return res.ok;
   } catch {
@@ -72,18 +71,21 @@ export type HubMissionSnapshot = {
   repoRef?: string | null;
   acceptance?: string[];
   workOrders?: HubWorkOrderSummary[];
+  teamId?: string | null;
   updatedAt: string;
+  etag?: string;
 };
 
 export async function putHubMission(
   hubUrl: string,
   snapshot: HubMissionSnapshot,
 ): Promise<void> {
-  const id = encodeURIComponent(snapshot.missionId);
-  const res = await fetch(`${hubBase(hubUrl)}/v1/missions/${id}`, {
+  const path = `/v1/missions/${encodeURIComponent(snapshot.missionId)}`;
+  const body = JSON.stringify(snapshot);
+  const res = await hubFetch(hubUrl, path, {
     method: "PUT",
-    headers: hubHeaders(),
-    body: JSON.stringify(snapshot),
+    headers: hubHeaders("PUT", path, body),
+    body,
   });
   if (!res.ok) {
     const text = await res.text();
@@ -95,9 +97,9 @@ export async function getHubMission(
   hubUrl: string,
   missionId: string,
 ): Promise<HubMissionSnapshot | null> {
-  const id = encodeURIComponent(missionId);
-  const res = await fetch(`${hubBase(hubUrl)}/v1/missions/${id}`, {
-    headers: hubHeaders(),
+  const path = `/v1/missions/${encodeURIComponent(missionId)}`;
+  const res = await hubFetch(hubUrl, path, {
+    headers: hubHeaders("GET", path, ""),
   });
   if (res.status === 404) return null;
   if (!res.ok) {
@@ -113,19 +115,91 @@ export async function putHubPresence(
   teamId?: string,
 ): Promise<PutPresenceResponse> {
   const qs = teamId ? `?teamId=${encodeURIComponent(teamId)}` : "";
-  const res = await fetch(`${hubBase(hubUrl)}/v1/presence${qs}`, {
+  const path = `/v1/presence${qs}`;
+  const body = JSON.stringify({
+    peerId: registration.peerId,
+    teamIds: registration.teamIds,
+    addrs: { libp2p: registration.libp2pAddrs },
+    caps: { displayName: registration.displayName },
+  });
+  const res = await hubFetch(hubUrl, path, {
     method: "PUT",
-    headers: hubHeaders(),
-    body: JSON.stringify({
-      peerId: registration.peerId,
-      teamIds: registration.teamIds,
-      addrs: { libp2p: registration.libp2pAddrs },
-      caps: { displayName: registration.displayName },
-    }),
+    headers: hubHeaders("PUT", path, body),
+    body,
+    peerId: registration.peerId,
   });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`hub presence failed: ${res.status} ${text}`);
   }
   return (await res.json()) as PutPresenceResponse;
+}
+
+export async function createHubTeam(
+  hubUrl: string,
+  body: { leadPeerId: string; name?: string; publicKeyPem?: string },
+): Promise<{
+  teamId: string;
+  inviteCode: string;
+  wssUrl: string;
+}> {
+  const path = "/v1/teams";
+  const raw = JSON.stringify(body);
+  const res = await hubFetch(hubUrl, path, {
+    method: "POST",
+    headers: hubHeaders("POST", path, raw),
+    body: raw,
+    peerId: body.leadPeerId,
+  });
+  if (!res.ok) {
+    throw new Error(`hub create team: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()) as {
+    teamId: string;
+    inviteCode: string;
+    wssUrl: string;
+  };
+}
+
+export async function registerHubSeed(
+  hubUrl: string,
+  body: {
+    cid: string;
+    size: number;
+    peerId: string;
+    missionId?: string;
+    workOrderId?: string;
+    kind?: string;
+  },
+): Promise<void> {
+  const path = "/v1/seeds";
+  const raw = JSON.stringify(body);
+  const res = await hubFetch(hubUrl, path, {
+    method: "POST",
+    headers: hubHeaders("POST", path, raw),
+    body: raw,
+    peerId: body.peerId,
+  });
+  if (!res.ok) {
+    throw new Error(`hub seed register: ${res.status} ${await res.text()}`);
+  }
+}
+
+export async function putHubBlob(
+  hubUrl: string,
+  cid: string,
+  data: Buffer,
+): Promise<void> {
+  const path = `/v1/blobs/${encodeURIComponent(cid)}`;
+  const res = await hubFetch(hubUrl, path, {
+    method: "PUT",
+    headers: {
+      ...hubAuthHeaders("PUT", path, ""),
+      "Content-Type": "application/octet-stream",
+    },
+    body: new Uint8Array(data),
+  });
+  if (!res.ok) {
+    throw new Error(`hub blob put: ${res.status} ${await res.text()}`);
+  }
 }

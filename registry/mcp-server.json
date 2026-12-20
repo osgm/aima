@@ -1,0 +1,27 @@
+{
+  "name": "aima-at",
+  "title": "AI码 艾玛（AT）",
+  "description": "协同开发 MCP：Mission、编组、工单 DAG、libp2p 派发与可选 Hub 会话。",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/osgm/aima"
+  },
+  "version": "0.0.9",
+  "packages": [
+    {
+      "registry": "npm",
+      "name": "@aitama/mcp",
+      "version": "^0.0.9",
+      "bin": {
+        "at-mcp": "./bin/run.mjs",
+        "at-worker": "./bin/worker.mjs"
+      }
+    }
+  ],
+  "capabilities": {
+    "tools": true,
+    "resources": true,
+    "apps": true
+  },
+  "keywords": ["mcp", "collaboration", "libp2p", "multi-agent", "team"]
+}

@@ -56,7 +56,54 @@ export type HubMissionSnapshot = {
   repoRef?: string | null;
   acceptance?: string[];
   workOrders?: HubWorkOrderSummary[];
+  teamId?: string | null;
   updatedAt: string;
+  etag?: string;
 };
 
 export type PutMissionBody = HubMissionSnapshot;
+
+export type HubTeamRecord = {
+  teamId: string;
+  inviteCode: string;
+  leadPeerId: string;
+  name: string;
+  createdAt: string;
+  members: { peerId: string; publicKeyPem: string; joinedAt: string }[];
+};
+
+export type CreateTeamBody = {
+  leadPeerId: string;
+  name?: string;
+  publicKeyPem?: string;
+};
+
+export type JoinTeamBody = {
+  inviteCode: string;
+  peerId: string;
+  publicKeyPem: string;
+};
+
+export type PatchMissionBody = Partial<
+  Omit<HubMissionSnapshot, "missionId" | "etag">
+> & { missionId?: string };
+
+export type HubSeedRecord = {
+  cid: string;
+  size: number;
+  kind: "patch" | "log" | "bundle" | "artifact";
+  missionId?: string;
+  workOrderId?: string;
+  seeders: { peerId: string; until: string; source: "peer" | "hub" }[];
+  updatedAt: string;
+};
+
+export type RegisterSeedBody = {
+  cid: string;
+  size: number;
+  kind?: HubSeedRecord["kind"];
+  missionId?: string;
+  workOrderId?: string;
+  peerId: string;
+  seedUntil?: string;
+};

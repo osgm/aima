@@ -8,6 +8,17 @@
 
 - 安装示例默认改为 `@aitama/mcp@latest`（全局安装与 npx），不再引导钉死某一发布版本。
 
+## [0.0.9] - 2026-12-20
+
+### Added
+
+- **阶段 H2 启动**：[ROADMAP-PHASE-H2.md](docs/ROADMAP-PHASE-H2.md)。
+- `@aitama/core` **0.0.7**：Ed25519 `at-identity.json`、`buildAtAuthCanonical`。
+- `@aitama/hub` **0.0.2**：Team CRUD、Mission PATCH、WSS、`/v1/seeds` + blobs、GitHub Webhook 草案。
+- `@aitama/network` **0.0.6**：Hub 签名请求、WSS 客户端、Gossip 占位。
+- `@aitama/seed`：工单制品 CID + Hub mirror。
+- `registry/mcp-server.json`、`docs/EXECUTOR-SDK.md`。
+
 ## [0.0.8] - 2026-12-20
 
 ### Added
