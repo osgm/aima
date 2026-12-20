@@ -69,6 +69,10 @@ import {
   stopHubWssWatch,
   tryStartHubWssFromEnv,
 } from "./hub-wss-manager.js";
+import {
+  ingestGithubWebhookBody,
+  pullIntegrationsAndStart,
+} from "./integration-bridge.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -318,6 +322,31 @@ async function main(): Promise<void> {
     "当前 WSS 订阅与最近事件",
     {},
     async () => jsonText(hubWssWatchStatus()),
+  );
+
+  server.tool(
+    "at_integration_github_start",
+    "解析 GitHub Issue Webhook JSON 并开 Mission（可选验签）",
+    {
+      body: z.string().describe("原始 JSON 字符串"),
+      signature: z
+        .string()
+        .optional()
+        .describe("X-Hub-Signature-256 头"),
+      secret: z.string().optional(),
+      teamId: z.string().optional(),
+      hubTeamId: z.string().optional(),
+      publishHub: z.boolean().optional(),
+    },
+    async (args) => jsonText(await ingestGithubWebhookBody(ctx, network, args.body, args)),
+  );
+
+  server.tool(
+    "at_integration_inbox_pull",
+    "从 Hub 集成收件箱拉取 GitHub 等事件并自动开 Mission",
+    { hubUrl: z.string().url().optional() },
+    async ({ hubUrl }) =>
+      jsonText(await pullIntegrationsAndStart(ctx, network, hubUrl)),
   );
 
   server.tool(
@@ -1275,6 +1304,10 @@ async function main(): Promise<void> {
       workerExec: z.string().optional(),
       workerJoinNetwork: z.boolean().optional(),
       workerDryRun: z.boolean().optional(),
+      hubTeamId: z.string().optional(),
+      hubWssSync: z.boolean().optional(),
+      missionFanout: z.boolean().optional(),
+      enableGossip: z.boolean().optional(),
     },
     async (patch) => {
       const node = ctx.missions.getOrCreateNodeProfile();
@@ -1336,9 +1369,22 @@ async function main(): Promise<void> {
       if (patch.workerDryRun !== undefined) {
         runtimePatch.workerDryRun = patch.workerDryRun;
       }
+      if (patch.hubTeamId !== undefined) {
+        runtimePatch.hubTeamId = patch.hubTeamId.trim();
+      }
+      if (patch.hubWssSync !== undefined) {
+        runtimePatch.hubWssSync = patch.hubWssSync;
+      }
+      if (patch.missionFanout !== undefined) {
+        runtimePatch.missionFanout = patch.missionFanout;
+      }
+      if (patch.enableGossip !== undefined) {
+        runtimePatch.enableGossip = patch.enableGossip;
+      }
 
       const saved = saveRuntimeConfig(ctx.dataDir, runtimePatch);
       applyRuntimeConfigToEnv(saved);
+      tryStartHubWssFromEnv(ctx);
 
       const networkRestartRequired = Boolean(
         network?.isRunning() &&

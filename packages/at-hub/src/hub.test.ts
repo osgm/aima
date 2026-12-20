@@ -170,6 +170,31 @@ describe("aima hub", () => {
     });
   });
 
+  it("enqueues github webhook to integration inbox", async () => {
+    const store = new HubStore();
+    const server = createHubServer(store);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    const base = `http://127.0.0.1:${addr.port}`;
+    const res = await fetch(`${base}/v1/webhooks/github`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "opened",
+        issue: { title: "bug", html_url: "https://example.com/1" },
+        repository: { full_name: "org/repo" },
+      }),
+    });
+    assert.equal(res.status, 200);
+    const inbox = await fetch(`${base}/v1/integrations/inbox`);
+    const data = (await inbox.json()) as { items: unknown[] };
+    assert.ok(data.items.length >= 1);
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
   it("rejects when bearer token mismatch", async () => {
     const store = new HubStore();
     const server = createHubServer(store, { authToken: "secret" });

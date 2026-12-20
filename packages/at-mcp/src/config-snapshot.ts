@@ -25,7 +25,7 @@ export function buildConfigSnapshot(
       tags: node.tags,
     },
     policy,
-    runtime: readRuntimeConfigPublic(),
+    runtime: readRuntimeConfigPublic(ctx.dataDir),
     paths: {
       dataDir: ctx.dataDir,
       projectRoot:

@@ -8,6 +8,14 @@
 
 - 安装示例默认改为 `@aitama/mcp@latest`（全局安装与 npx），不再引导钉死某一发布版本。
 
+## [0.0.11] - 2026-12-20
+
+### Added
+
+- `at_integration_github_start` / `at_integration_inbox_pull`；Hub `/v1/integrations/inbox`。
+- P2P `mission_summary` fanout（`AIMA_MISSION_FANOUT`）；配置页 Hub Team / WSS / Gossip 开关。
+- GitHub Webhook 解析迁至 `@aitama/core`。
+
 ## [0.0.10] - 2026-12-20
 
 ### Added

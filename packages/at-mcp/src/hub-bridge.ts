@@ -1,6 +1,8 @@
 import type { AimaContext } from "@aitama/core";
-import type { AimaNetwork, HubMissionSnapshot } from "@aitama/network";
+import type { HubMissionSnapshot } from "@aitama/network";
+import type { AimaNetwork } from "@aitama/network";
 import { putHubMission } from "@aitama/network";
+import { fanoutMissionSummaryFromSnapshot } from "./mission-fanout.js";
 
 export function resolveHubUrl(network: AimaNetwork | null): string | undefined {
   return (
@@ -65,6 +67,9 @@ export async function publishMissionToHub(
     return { published: false, reason: "not_lead_or_missing_mission" };
   }
   await putHubMission(url, snapshot);
+  if (network) {
+    await fanoutMissionSummaryFromSnapshot(network, snapshot);
+  }
   return { published: true, hubUrl: url };
 }
 

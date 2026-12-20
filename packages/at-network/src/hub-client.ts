@@ -211,6 +211,48 @@ export async function registerHubSeed(
   }
 }
 
+export type HubIntegrationInboxItem = {
+  id: string;
+  source: string;
+  receivedAt: string;
+  suggestedMission?: {
+    intent: string;
+    title: string;
+    externalRef: string;
+  };
+};
+
+export async function pullHubIntegrationInbox(
+  hubUrl: string,
+  limit = 20,
+): Promise<HubIntegrationInboxItem[]> {
+  const path = `/v1/integrations/inbox?limit=${encodeURIComponent(String(limit))}`;
+  const res = await hubFetch(hubUrl, path, {
+    headers: hubHeaders("GET", path, ""),
+  });
+  if (!res.ok) {
+    throw new Error(`hub integration inbox: ${res.status} ${await res.text()}`);
+  }
+  const data = (await res.json()) as { items: HubIntegrationInboxItem[] };
+  return data.items ?? [];
+}
+
+export async function ackHubIntegrationInbox(
+  hubUrl: string,
+  ids: string[],
+): Promise<void> {
+  const path = "/v1/integrations/inbox/ack";
+  const raw = JSON.stringify({ ids });
+  const res = await hubFetch(hubUrl, path, {
+    method: "POST",
+    headers: hubHeaders("POST", path, raw),
+    body: raw,
+  });
+  if (!res.ok) {
+    throw new Error(`hub integration ack: ${res.status} ${await res.text()}`);
+  }
+}
+
 export async function putHubBlob(
   hubUrl: string,
   cid: string,

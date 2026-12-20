@@ -38,6 +38,11 @@ export {
   type AtIdentitySigner,
   type StoredAtIdentity,
 } from "./peer-identity.js";
+export {
+  parseGithubWebhook,
+  verifyGithubSignature,
+  type GitHubWebhookResult,
+} from "./integrations/github-webhook.js";
 export type { AimaErrorCode } from "./errors.js";
 export { depsSatisfied, hasCycle } from "./mission-service.js";
 export {

@@ -24,8 +24,19 @@ export function createGossipBridge(network: AimaNetwork): GossipBridge {
         `[aima-gossip] capability publish pending GossipSub (${AIMA_GOSSIP_TOPICS.CAPABILITY})`,
       );
     },
-    async publishMissionSummary(_payload: unknown) {
+    async publishMissionSummary(payload: unknown) {
       if (!enabled) return;
+      if (
+        payload &&
+        typeof payload === "object" &&
+        "missionId" in payload &&
+        network.isRunning()
+      ) {
+        await network.fanoutMissionSummary(
+          payload as import("./messages.js").MissionSummaryPayload,
+        );
+        return;
+      }
       console.error(
         `[aima-gossip] mission summary pending GossipSub (${AIMA_GOSSIP_TOPICS.MISSION_SUMMARY})`,
       );

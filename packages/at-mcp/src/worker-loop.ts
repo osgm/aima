@@ -10,6 +10,7 @@ import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js"
 import { ensureAimaNetwork, resolveNetworkEnv } from "./network-bootstrap.js";
 import { loadAndApplyRuntimeConfig } from "./runtime-config.js";
 import { tryStartHubWssFromEnv } from "./hub-wss-manager.js";
+import { pullIntegrationsAndStart } from "./integration-bridge.js";
 
 export interface WorkerLoopOptions {
   dataDir?: string;
@@ -188,6 +189,18 @@ export async function runAimaWorkerLoop(
 
   for (;;) {
     try {
+      if (process.env.AIMA_INTEGRATION_INBOX_POLL === "1") {
+        try {
+          const pulled = await pullIntegrationsAndStart(ctx, network);
+          if (pulled.started.length) {
+            console.error(
+              `[at-worker] integration inbox started missions: ${pulled.started.join(",")}`,
+            );
+          }
+        } catch (err) {
+          console.error("[at-worker] integration inbox poll failed", err);
+        }
+      }
       await tick(ctx, network, missionFilter || undefined);
     } catch (err) {
       console.error("[at-worker] tick error", err);

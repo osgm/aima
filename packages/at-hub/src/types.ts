@@ -98,6 +98,17 @@ export type HubSeedRecord = {
   updatedAt: string;
 };
 
+export type IntegrationInboxItem = {
+  id: string;
+  source: "github";
+  receivedAt: string;
+  suggestedMission?: {
+    intent: string;
+    title: string;
+    externalRef: string;
+  };
+};
+
 export type RegisterSeedBody = {
   cid: string;
   size: number;

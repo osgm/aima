@@ -15,6 +15,12 @@ export interface RuntimeConfig {
   workerExec?: string;
   workerJoinNetwork?: boolean;
   workerDryRun?: boolean;
+  /** Hub 编组 UUID（WSS / Mission teamId） */
+  hubTeamId?: string;
+  hubWssSync?: boolean;
+  /** Hub 发布后向已连接 peer 单播 mission_summary */
+  missionFanout?: boolean;
+  enableGossip?: boolean;
 }
 
 export interface RuntimeConfigPublic {
@@ -24,6 +30,10 @@ export interface RuntimeConfigPublic {
   hubAutoPublish: boolean;
   publicHost: string;
   enableMdns: boolean;
+  hubTeamId: string;
+  hubWssSync: boolean;
+  missionFanout: boolean;
+  enableGossip: boolean;
 }
 
 export interface WorkerConfigPublic {
@@ -109,6 +119,18 @@ export function applyRuntimeConfigToEnv(config: RuntimeConfig): void {
   if (config.workerDryRun !== undefined) {
     process.env.AIMA_WORKER_DRY_RUN = config.workerDryRun ? "1" : "0";
   }
+  if (config.hubTeamId !== undefined) {
+    process.env.AIMA_HUB_WSS_TEAM_ID = config.hubTeamId;
+  }
+  if (config.hubWssSync !== undefined) {
+    process.env.AIMA_HUB_WSS_SYNC = config.hubWssSync ? "1" : "0";
+  }
+  if (config.missionFanout !== undefined) {
+    process.env.AIMA_MISSION_FANOUT = config.missionFanout ? "1" : "0";
+  }
+  if (config.enableGossip !== undefined) {
+    process.env.AIMA_GOSSIP = config.enableGossip ? "1" : "0";
+  }
 }
 
 export function readWorkerConfigPublic(
@@ -142,17 +164,48 @@ export function loadAndApplyRuntimeConfig(dataDir: string): RuntimeConfig {
   return config;
 }
 
-export function readRuntimeConfigPublic(): RuntimeConfigPublic {
-  const hubUrl = process.env.AIMA_HUB_URL?.trim() ?? "";
-  const autoJoinRaw = parseBool(process.env.AIMA_AUTO_JOIN_NETWORK);
-  const autoPublishRaw = parseBool(process.env.AIMA_HUB_AUTO_PUBLISH);
-  const mdnsRaw = parseBool(process.env.AIMA_ENABLE_MDNS);
+export function readRuntimeConfigPublic(
+  dataDir?: string,
+): RuntimeConfigPublic {
+  const file = dataDir ? loadRuntimeConfig(dataDir) : {};
+  const hubUrl =
+    file.hubUrl?.trim() ?? process.env.AIMA_HUB_URL?.trim() ?? "";
+  const autoJoinRaw =
+    parseBool(process.env.AIMA_AUTO_JOIN_NETWORK) ??
+    (file.autoJoinNetwork !== undefined ? file.autoJoinNetwork : undefined);
+  const autoPublishRaw =
+    parseBool(process.env.AIMA_HUB_AUTO_PUBLISH) ??
+    (file.hubAutoPublish !== undefined ? file.hubAutoPublish : undefined);
+  const mdnsRaw =
+    parseBool(process.env.AIMA_ENABLE_MDNS) ??
+    (file.enableMdns !== undefined ? file.enableMdns : undefined);
+  const hubTeamId =
+    file.hubTeamId?.trim() ??
+    process.env.AIMA_HUB_WSS_TEAM_ID?.trim() ??
+    "";
+  const hubWssSync =
+    file.hubWssSync ??
+  (process.env.AIMA_HUB_WSS_SYNC?.trim() !== "0");
+  const missionFanout =
+    file.missionFanout ??
+    (process.env.AIMA_MISSION_FANOUT?.trim() !== "0");
+  const enableGossip =
+    file.enableGossip ??
+    parseBool(process.env.AIMA_GOSSIP) ??
+    false;
   return {
     hubUrl,
-    hubTokenSet: Boolean(process.env.AIMA_HUB_TOKEN?.trim()),
+    hubTokenSet: Boolean(
+      file.hubToken?.trim() || process.env.AIMA_HUB_TOKEN?.trim(),
+    ),
     autoJoinNetwork: autoJoinRaw ?? Boolean(hubUrl),
     hubAutoPublish: autoPublishRaw ?? Boolean(hubUrl),
-    publicHost: process.env.AIMA_PUBLIC_HOST?.trim() ?? "",
+    publicHost:
+      file.publicHost?.trim() ?? process.env.AIMA_PUBLIC_HOST?.trim() ?? "",
     enableMdns: mdnsRaw ?? true,
+    hubTeamId,
+    hubWssSync,
+    missionFanout,
+    enableGossip,
   };
 }

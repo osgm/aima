@@ -80,7 +80,27 @@ export type AimaWireMessage =
         workOrderId: string;
         reason?: string;
       };
-    };
+    }
+  | { type: "mission_summary"; payload: MissionSummaryPayload };
+
+/** Lead 广播 Mission 摘要（P2P 加速，对标 Gossip mission/summary） */
+export interface MissionSummaryPayload {
+  missionId: string;
+  leadPeerId: string;
+  title: string;
+  intent: string;
+  planVersion: number;
+  state: string;
+  teamId?: string | null;
+  updatedAt: string;
+  workOrders?: {
+    id: string;
+    title: string;
+    status: string;
+    assigneePeerId: string | null;
+    kind: string;
+  }[];
+}
 
 export type PeerReach = "lan" | "internet";
 

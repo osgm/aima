@@ -4,6 +4,7 @@ export {
   type PresencePayload,
   type RemotePeerView,
   type PeerReach,
+  type MissionSummaryPayload,
   type TeamSnapshotPayload,
   type TeamMemberJoinPayload,
 } from "./messages.js";
@@ -22,6 +23,9 @@ export {
   joinHubTeam,
   registerHubSeed,
   putHubBlob,
+  pullHubIntegrationInbox,
+  ackHubIntegrationInbox,
+  type HubIntegrationInboxItem,
 } from "./hub-client.js";
 export { connectHubTeamSignal } from "./hub-wss.js";
 export type { HubWssEvent } from "./hub-types-wss.js";

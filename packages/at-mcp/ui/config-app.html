@@ -207,12 +207,17 @@
         <label class="toggle"><input id="clearHubToken" type="checkbox" /> 清除 Token</label>
         <label for="publicHost">公网入口 IP</label>
         <input id="publicHost" type="text" />
+        <label for="hubTeamId">Hub Team UUID（WSS / Mission teamId）</label>
+        <input id="hubTeamId" type="text" placeholder="at_hub_team_create 返回的 teamId" />
         <div class="checks">
           <label class="toggle"><input id="autoJoinNetwork" type="checkbox" /> 启动 MCP 自动入网</label>
           <label class="toggle"><input id="hubAutoPublish" type="checkbox" /> Mission 自动发 Hub</label>
           <label class="toggle"><input id="enableMdns" type="checkbox" /> mDNS</label>
+          <label class="toggle"><input id="hubWssSync" type="checkbox" checked /> WSS 同步落库</label>
+          <label class="toggle"><input id="missionFanout" type="checkbox" checked /> P2P mission_summary</label>
+          <label class="toggle"><input id="enableGossip" type="checkbox" /> Gossip 实验（AIMA_GOSSIP）</label>
         </div>
-        <p class="hint">Hub / mDNS / 入口 IP 变更后需重新 `at_join_network`。自动入网下次启动 MCP 生效。</p>
+        <p class="hint">Hub / mDNS / 入口 IP 变更后需重新 `at_join_network`。保存 hubTeamId 后 MCP/Worker 可自动 WSS watch。</p>
       </section>
     </div>
 
@@ -344,6 +349,10 @@
         document.getElementById("autoJoinNetwork").checked = Boolean(runtime.autoJoinNetwork);
         document.getElementById("hubAutoPublish").checked = Boolean(runtime.hubAutoPublish);
         document.getElementById("enableMdns").checked = runtime.enableMdns !== false;
+        document.getElementById("hubTeamId").value = runtime.hubTeamId || "";
+        document.getElementById("hubWssSync").checked = runtime.hubWssSync !== false;
+        document.getElementById("missionFanout").checked = runtime.missionFanout !== false;
+        document.getElementById("enableGossip").checked = Boolean(runtime.enableGossip);
         const worker = data.worker || {};
         document.getElementById("workerPollMs").value = worker.pollMs ?? 3000;
         document.getElementById("workerExec").value = worker.exec || "";
@@ -372,6 +381,10 @@
           hubAutoPublish: document.getElementById("hubAutoPublish").checked,
           publicHost: document.getElementById("publicHost").value.trim(),
           enableMdns: document.getElementById("enableMdns").checked,
+          hubTeamId: document.getElementById("hubTeamId").value.trim(),
+          hubWssSync: document.getElementById("hubWssSync").checked,
+          missionFanout: document.getElementById("missionFanout").checked,
+          enableGossip: document.getElementById("enableGossip").checked,
           clearHubToken: document.getElementById("clearHubToken").checked,
           workerPollMs: Number(document.getElementById("workerPollMs").value),
           workerExec: document.getElementById("workerExec").value.trim(),

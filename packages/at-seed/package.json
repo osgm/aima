@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aitama/network": "0.0.6"
+    "@aitama/network": "0.0.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

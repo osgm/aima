@@ -358,7 +358,36 @@ export function createHubServer(
         sendJson(res, 401, { error: "bad_github_signature" });
         return;
       }
-      sendJson(res, 200, parseGithubWebhook(raw));
+      const result = parseGithubWebhook(raw);
+      if (result.handled) {
+        store.enqueueIntegration({
+          source: "github",
+          suggestedMission: result.suggestedMission,
+        });
+      }
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/v1/integrations/inbox") {
+      const limit = Number(url.searchParams.get("limit") ?? "20");
+      sendJson(res, 200, {
+        items: store.listIntegrations(
+          Number.isFinite(limit) ? Math.min(100, limit) : 20,
+        ),
+      });
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/v1/integrations/inbox/ack") {
+      try {
+        const raw = await readRawBody(req);
+        const body = JSON.parse(raw || "{}") as { ids?: string[] };
+        const removed = store.ackIntegrations(body.ids ?? []);
+        sendJson(res, 200, { acked: removed });
+      } catch {
+        sendJson(res, 400, { error: "invalid json" });
+      }
       return;
     }
 

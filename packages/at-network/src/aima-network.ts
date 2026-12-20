@@ -23,6 +23,7 @@ import {
   AIMA_PROTOCOL_ID,
   type AimaWireMessage,
   type CapabilityPayload,
+  type MissionSummaryPayload,
   type PresencePayload,
   type RemotePeerView,
 } from "./messages.js";
@@ -221,6 +222,25 @@ export class AimaNetwork {
     if (!this.libp2p) return;
     await this.libp2p.stop();
     this.libp2p = null;
+  }
+
+  /** 向已连接 peer 广播 Mission 摘要（Hub 发布后的 P2P 加速） */
+  async fanoutMissionSummary(
+    payload: MissionSummaryPayload,
+  ): Promise<{ sent: number; failed: number }> {
+    const msg: AimaWireMessage = { type: "mission_summary", payload };
+    let sent = 0;
+    let failed = 0;
+    for (const p of this.listPeers()) {
+      if (!p.connected || p.peerId === this.getPeerId()) continue;
+      try {
+        await this.send(p.peerId, msg);
+        sent += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { sent, failed };
   }
 
   async send(peerIdStr: string, message: AimaWireMessage): Promise<void> {

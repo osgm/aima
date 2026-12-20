@@ -14,7 +14,7 @@
     "dev": "node --import tsx src/index.ts"
   },
   "dependencies": {
-    "@aitama/core": "0.0.8",
+    "@aitama/core": "0.0.9",
     "ws": "^8.18.0"
   },
   "devDependencies": {

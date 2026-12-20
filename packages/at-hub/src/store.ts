@@ -7,6 +7,7 @@ import type {
   HubRelayInfo,
   HubSeedRecord,
   HubTeamRecord,
+  IntegrationInboxItem,
   PatchMissionBody,
   PutPresenceBody,
 } from "./types.js";
@@ -17,6 +18,7 @@ const MISSIONS_FILE = "missions.json";
 const TEAMS_FILE = "teams.json";
 const PEER_KEYS_FILE = "peer-keys.json";
 const SEEDS_FILE = "seeds.json";
+const INTEGRATIONS_FILE = "integrations-inbox.json";
 
 type PresenceEntry = {
   body: PutPresenceBody;
@@ -39,6 +41,7 @@ export class HubStore {
   private readonly teams = new Map<string, HubTeamRecord>();
   private readonly peerKeys = new Map<string, string>();
   private readonly seeds = new Map<string, HubSeedRecord>();
+  private readonly integrations: IntegrationInboxItem[] = [];
   private readonly dataDir: string | null;
 
   constructor(options?: { dataDir?: string }) {
@@ -48,7 +51,71 @@ export class HubStore {
     this.loadTeamsFromDisk();
     this.loadPeerKeysFromDisk();
     this.loadSeedsFromDisk();
+    this.loadIntegrationsFromDisk();
     setInterval(() => this.gc(), 15_000).unref();
+  }
+
+  enqueueIntegration(
+    item: Omit<IntegrationInboxItem, "id" | "receivedAt"> & {
+      id?: string;
+      receivedAt?: string;
+    },
+  ): IntegrationInboxItem {
+    const rec: IntegrationInboxItem = {
+      id: item.id ?? crypto.randomUUID(),
+      source: item.source,
+      receivedAt: item.receivedAt ?? new Date().toISOString(),
+      suggestedMission: item.suggestedMission,
+    };
+    this.integrations.push(rec);
+    if (this.integrations.length > 500) {
+      this.integrations.splice(0, this.integrations.length - 500);
+    }
+    this.persistIntegrations();
+    return rec;
+  }
+
+  listIntegrations(limit = 20): IntegrationInboxItem[] {
+    return this.integrations.slice(-limit);
+  }
+
+  ackIntegrations(ids: string[]): number {
+    const set = new Set(ids);
+    const before = this.integrations.length;
+    const next = this.integrations.filter((i) => !set.has(i.id));
+    this.integrations.length = 0;
+    this.integrations.push(...next);
+    if (next.length !== before) this.persistIntegrations();
+    return before - next.length;
+  }
+
+  private integrationsPath(): string | null {
+    if (!this.dataDir) return null;
+    return path.join(this.dataDir, INTEGRATIONS_FILE);
+  }
+
+  private persistIntegrations(): void {
+    const file = this.integrationsPath();
+    if (!file) return;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify(this.integrations, null, 2),
+      "utf8",
+    );
+  }
+
+  private loadIntegrationsFromDisk(): void {
+    const file = this.integrationsPath();
+    if (!file || !fs.existsSync(file)) return;
+    try {
+      const raw = JSON.parse(
+        fs.readFileSync(file, "utf8"),
+      ) as IntegrationInboxItem[];
+      this.integrations.push(...raw);
+    } catch {
+      /* ignore */
+    }
   }
 
   registerPeerKey(peerId: string, publicKeyPem: string): void {

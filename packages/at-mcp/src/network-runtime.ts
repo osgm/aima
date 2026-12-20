@@ -121,6 +121,34 @@ async function handleMessage(
     return;
   }
 
+  if (msg.type === "mission_summary") {
+    const mission = ctx.missions.getMission(msg.payload.missionId);
+    if (mission && mission.leadPeerId !== msg.payload.leadPeerId) {
+      return;
+    }
+    if (msg.payload.leadPeerId !== fromPeerId) {
+      return;
+    }
+    ctx.missions.syncFromHubSnapshot({
+      missionId: msg.payload.missionId,
+      leadPeerId: msg.payload.leadPeerId,
+      title: msg.payload.title,
+      intent: msg.payload.intent,
+      planVersion: msg.payload.planVersion,
+      state: msg.payload.state as import("@aitama/core").MissionState,
+      teamId: msg.payload.teamId,
+      updatedAt: msg.payload.updatedAt,
+      workOrders: msg.payload.workOrders?.map((wo) => ({
+        id: wo.id,
+        title: wo.title,
+        status: wo.status as import("@aitama/core").WorkOrderStatus,
+        assigneePeerId: wo.assigneePeerId,
+        kind: wo.kind as import("@aitama/core").WorkOrderKind,
+      })),
+    });
+    return;
+  }
+
   if (msg.type === "work_order_progress") {
     ctx.missions.recordWorkOrderProgress(
       msg.payload.workOrderId,
