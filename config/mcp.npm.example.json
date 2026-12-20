@@ -2,7 +2,7 @@
   "mcpServers": {
     "aima-at": {
       "command": "npx",
-      "args": ["-y", "@aitama/mcp"],
+      "args": ["-y", "@aitama/mcp@latest"],
       "env": {
         "AIMA_HUB_URL": "",
         "AIMA_AUTO_JOIN_NETWORK": "false",

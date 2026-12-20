@@ -21,4 +21,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run test:e2e
-      - run: npm run test:e2e:p2p
+      - name: P2P E2E (mDNS + dial fallback)
+        run: npm run test:e2e:p2p
+        env:
+          AIMA_P2P_E2E_TIMEOUT_MS: "45000"

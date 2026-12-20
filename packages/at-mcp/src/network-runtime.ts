@@ -3,6 +3,35 @@ import {
   type AimaContext,
 } from "@aitama/core";
 import type { AimaNetwork, AimaWireMessage } from "@aitama/network";
+
+const SEND_RETRY_ATTEMPTS = 3;
+const SEND_RETRY_BASE_MS = 400;
+
+async function sendWithRetry(
+  network: AimaNetwork,
+  peerId: string,
+  message: AimaWireMessage,
+): Promise<void> {
+  let last: unknown;
+  for (let i = 0; i < SEND_RETRY_ATTEMPTS; i++) {
+    try {
+      await network.send(peerId, message);
+      return;
+    } catch (err) {
+      last = err;
+      if (i < SEND_RETRY_ATTEMPTS - 1) {
+        await new Promise((r) =>
+          setTimeout(r, SEND_RETRY_BASE_MS * (i + 1)),
+        );
+      }
+    }
+  }
+  console.error(
+    `[aima-at] send failed to ${peerId} type=${message.type}`,
+    last,
+  );
+  throw last instanceof Error ? last : new Error(String(last));
+}
 import { getHostLanIps } from "@aitama/network";
 import type { WorkOrderResultPacket } from "@aitama/core";
 import {
@@ -169,7 +198,7 @@ export async function notifyPeerOfWorkOrderCancel(
   },
 ): Promise<void> {
   if (!network.isRunning()) return;
-  await network.send(peerId, {
+  await sendWithRetry(network, peerId, {
     type: "work_order_cancel",
     payload,
   });
@@ -184,7 +213,7 @@ export async function notifyLeadOfResult(
   if (!mission || !network.isRunning()) return;
   const node = ctx.missions.getOrCreateNodeProfile();
   if (mission.leadPeerId === node.peerId) return;
-  await network.send(mission.leadPeerId, {
+  await sendWithRetry(network, mission.leadPeerId, {
     type: "work_order_result",
     payload: packet,
   });

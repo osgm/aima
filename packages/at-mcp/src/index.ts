@@ -49,7 +49,7 @@ import {
   type RuntimeConfig,
 } from "./runtime-config.js";
 import { buildConfigSnapshot } from "./config-snapshot.js";
-import { runTool } from "./mcp-tool-errors.js";
+import { installMcpToolErrorHandling } from "./mcp-server-wrap.js";
 import {
   agentRulesSourceHint,
   installCursorAgentRules,
@@ -119,6 +119,7 @@ async function main(): Promise<void> {
     name: "aima-at",
     version: "0.2.0",
   });
+  installMcpToolErrorHandling(server);
 
   server.tool(
     "at_status",
@@ -516,12 +517,11 @@ async function main(): Promise<void> {
       missionId: z.string(),
       workOrders: z.array(workOrderInputSchema),
     },
-    async ({ missionId, workOrders }) =>
-      runTool(async () => {
-        const out = ctx.missions.applyPlan(missionId, workOrders);
-        await maybeAutoPublishMission(ctx, missionId, network);
-        return jsonText(out);
-      }),
+    async ({ missionId, workOrders }) => {
+      const out = ctx.missions.applyPlan(missionId, workOrders);
+      await maybeAutoPublishMission(ctx, missionId, network);
+      return jsonText(out);
+    },
   );
 
   server.tool(

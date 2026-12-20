@@ -54,11 +54,11 @@ npm run test
 npm run build
 ```
 
-在你的 **MCP 宿主**中配置并启用 **aima-at**（stdio 启动 `@aitama/mcp`）。仓库内 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 是 **Cursor** 的配置示例；其他 Host 请按其文档添加等价的 MCP server 条目（命令一般为 `npx -y @aitama/mcp` 或 `node …/run.mjs`）。
+在你的 **MCP 宿主**中配置并启用 **aima-at**（stdio 启动 `@aitama/mcp`）。仓库内 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 是 **Cursor** 的配置示例；其他 Host 请按其文档添加等价的 MCP server 条目（命令一般为 `npx -y @aitama/mcp@latest` 或 `node …/run.mjs`）。
 
 ### 从 npm 使用（发布后）
 
-**要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aitama/mcp` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
+**要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aitama/mcp@latest` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
 
 1. 将 MCP 配置写入宿主规定的位置（Cursor：项目/全局 `.cursor/mcp.json`；其他客户端见其官方说明）：  
    - **Windows（部分 Host 需 `cmd /c npx`）**：[`config/mcp.npm.windows.example.json`](./config/mcp.npm.windows.example.json)  
@@ -81,7 +81,7 @@ npm run build
 
 数据与密钥默认写在 **MCP 进程启动时的工作目录** 下 `.aima/`。若希望固定到某个项目目录，可在该 server 配置中增加 `"cwd": "D:/path/to/your/project"`（字段名因 Host 而异，Cursor 使用 `mcp.json` 的 `cwd`）。
 
-也可全局安装后使用：`npm i -g @aitama/mcp`，配置 `"command": "node"`、`"args": ["<npm 全局目录>/node_modules/@aitama/mcp/bin/run.mjs"]`（Windows 上裸 `at-mcp` / `npx` 在部分 Host 下会 ENOENT）。
+也可全局安装后使用：`npm i -g @aitama/mcp@latest`，配置 `"command": "node"`、`"args": ["<npm 全局目录>/node_modules/@aitama/mcp/bin/run.mjs"]`（Windows 上裸 `at-mcp` / `npx` 在部分 Host 下会 ENOENT）。
 
 发布前自检：`npm run verify:mcp`（stdio 握手 + Windows 启动方式）。
 

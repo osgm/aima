@@ -4,6 +4,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 安装示例默认改为 `@aitama/mcp@latest`（全局安装与 npx），不再引导钉死某一发布版本。
+
+## [0.0.8] - 2026-12-20
+
+### Added
+
+- 全部 MCP 工具统一 `[code]` 错误包装（`mcp-server-wrap`）。
+- P2P E2E：mDNS 超时后 **127.0.0.1 直拨回退**；`AIMA_SKIP_P2P_E2E` / `AIMA_P2P_E2E_TIMEOUT_MS`。
+- `work_order_result` / `work_order_cancel` 发送 **3 次指数退避重试**。
+- `@aitama/mcp` 单元测 `mcp-tool-errors.test.ts`。
+
 ## [0.0.7] - 2026-12-20
 
 ### Added

@@ -12,6 +12,11 @@ const MESSAGE_CODE: [RegExp, AimaError["code"]][] = [
   [/dispatch_forbidden|dispatch forbidden/i, "dispatch_forbidden"],
   [/Cannot complete from status/i, "invalid_transition"],
   [/work order is not running/i, "invalid_transition"],
+  [/work order is immutable/i, "work_order_immutable"],
+  [/mission state|Cannot cancel mission/i, "mission_state_invalid"],
+  [/handshake lease/i, "handshake_lease_missing"],
+  [/lease mismatch/i, "handshake_lease_mismatch"],
+  [/acceptance failed/i, "acceptance_failed"],
 ];
 
 /** 将服务层错误格式化为 MCP 工具可见的 `[code] message`。 */

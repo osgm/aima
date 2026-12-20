@@ -18,8 +18,8 @@
 | 成员体验 | ~90% | 规则模板、bootstrap、配置页 v0.3、at-worker |
 | GossipSub / 子协议 | 刻意未做 | 单播够用，见 [DESIGN.md](./DESIGN.md) §6 |
 | 应用层签名 | 未做 | 仍依赖 Noise |
-| 测试 | ~85% | 单测 + 双库 E2E + **libp2p 双节点 E2E**（`test:e2e:p2p`） |
-| 发布 | ✅ | npm `@aitama/core@0.0.6` / `network@0.0.5` / `mcp@0.0.7` |
+| 测试 | ~88% | 单测 + 双库 E2E + P2P E2E（mDNS + 直拨回退、`AIMA_SKIP_P2P_E2E`） |
+| 发布 | ✅ | npm `@aitama/core@0.0.6` / `network@0.0.5` / `mcp@0.0.8` |
 
 ---
 
@@ -30,7 +30,7 @@
 | 组网 / Team / Mission / 工单 / preflight / stale / redispatch | ✅ |
 | `priority` / `at_work_order_cancel` / `at_work_order_active` | ✅ |
 | `at_member_bootstrap` / MCP Apps 配置页 | ✅ |
-| `AimaError` `[code]` | ✅ 常见路径 + `mcp-tool-errors` 映射 |
+| `AimaError` `[code]` | ✅ 全部 tool 统一 `installMcpToolErrorHandling` |
 
 ---
 

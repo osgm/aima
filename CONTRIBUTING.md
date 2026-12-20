@@ -40,8 +40,16 @@ npm run build
 ```bash
 npm run typecheck   # 必过
 npm run test        # 必过（随用例增加而扩展）
+npm run test:e2e:p2p   # libp2p 双节点（CI 默认 45s 连接超时 + 直拨回退）
 npm run build       # 改动了 TS 源码时
 ```
+
+libp2p E2E 环境变量（本地/CI 调试用）：
+
+| 变量 | 说明 |
+|------|------|
+| `AIMA_SKIP_P2P_E2E=1` | 跳过 P2P 集成测（不推荐 CI 默认开） |
+| `AIMA_P2P_E2E_TIMEOUT_MS` | mDNS 等待上限，默认 30000 |
 
 - 状态机、调度、协议改动：**优先补** `packages/at-core` 或对应包的单元测试。
 - 新增 MCP 工具：同步更新 `docs/DESIGN.md` §7 与 `README.md` Agent 流程（若影响用户路径）。

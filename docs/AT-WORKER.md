@@ -16,7 +16,7 @@ npm run dev:worker
 发布后：
 
 ```bash
-npx -y @aitama/mcp/bin/worker.mjs
+npx -y --package=@aitama/mcp@latest at-worker
 # 或全局安装后：at-worker
 ```
 

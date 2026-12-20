@@ -1,6 +1,6 @@
 {
   "name": "@aitama/mcp",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
     "prepublishOnly": "npm run build",
     "pack:dry-run": "npm run build && npm pack --dry-run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test src/mcp-tool-errors.test.ts",
     "test:e2e:p2p": "node --import tsx --test src/e2e-p2p.integration.test.ts"
   },
   "dependencies": {

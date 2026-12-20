@@ -26,7 +26,7 @@
     "dev:stack": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-stack.ps1",
     "test:hub": "npm run test --workspace=@aitama/hub",
     "typecheck": "npm run typecheck --workspace=@aitama/core && npm run typecheck --workspace=@aitama/network && npm run typecheck --workspace=@aitama/mcp && npm run typecheck --workspace=@aitama/hub && npm run typecheck --workspace=@aitama/relay",
-    "test": "npm run test --workspace=@aitama/core && npm run test --workspace=@aitama/network && npm run test:hub",
+    "test": "npm run test --workspace=@aitama/core && npm run test --workspace=@aitama/network && npm run test --workspace=@aitama/mcp && npm run test:hub",
     "test:e2e": "npm run test:e2e --workspace=@aitama/core",
     "test:e2e:p2p": "npm run test:e2e:p2p --workspace=@aitama/mcp",
     "setup": "npm install && npm run build && node scripts/verify-setup.mjs",
@@ -41,6 +41,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@aitama/mcp": "^0.0.7"
+    "@aitama/mcp": "^0.0.8"
   }
 }
