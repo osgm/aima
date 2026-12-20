@@ -41,8 +41,8 @@
 ## 四、M0 实现边界（当前开发）
 
 - **有**：Mission、工单 DAG、本地调度（Lead=本机）、MCP 全流程、SQLite。  
-- **无**：libp2p、Hub、文件锁、自动跑 Cursor SDK（由 **Host Agent 读工单后人工/Agent 执行**）。  
-- **规划器**：不在 AT 内嵌 LLM；由 Cursor Agent 生成 JSON 计划后调用 `at_mission_apply_plan`（与 p2p-swarm「Agent 自己规划」一致）。
+- **无**：libp2p、Hub、文件锁、各 Host 专用 SDK 的自动无人值守执行（M0–M2 由 **Host Agent 读工单后执行**）。
+- **规划器**：不在 AT 内嵌 LLM；由 **上层 Agent** 生成 JSON 计划后调用 `at_mission_apply_plan`（与 p2p-swarm「Agent 自己规划」一致）。
 
 ---
 

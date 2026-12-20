@@ -34,6 +34,8 @@ export interface Mission {
   repoRef: string | null;
   recordSpaceRef: string | null;
   recordSpaceGitRemote: string | null;
+  /** 编组 Mission：受 Team 派发策略约束 */
+  teamId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,6 +48,8 @@ export interface WorkOrderInput {
   deps?: string[];
   requiredTags?: string[];
   estTokens?: number;
+  /** 越大越优先派发与执行；默认 0 */
+  priority?: number;
 }
 
 export interface WorkOrder {
@@ -58,6 +62,7 @@ export interface WorkOrder {
   deps: string[];
   requiredTags: string[];
   estTokens: number | null;
+  priority: number;
   status: WorkOrderStatus;
   resultSummary: string | null;
   branch: string | null;
@@ -131,4 +136,6 @@ export interface DispatchHandshakeAckPayload {
 export interface ApplyPlanResult {
   mission: Mission;
   workOrders: WorkOrder[];
+  created?: WorkOrder[];
+  updated?: WorkOrder[];
 }

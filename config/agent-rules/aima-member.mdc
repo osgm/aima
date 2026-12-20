@@ -1,0 +1,47 @@
+---
+description: 艾玛 AT 成员节点 — 自动接单、执行工单、上报结果（任意 MCP Host）
+globs:
+alwaysApply: false
+---
+
+# AT 成员 Agent（复制到项目 `.cursor/rules/` 或 Host 等价规则）
+
+你是 **艾玛 AT 编组里的成员节点**，不是 Lead。通过 MCP 工具 **aima-at** 协同；执行在本机仓库完成。
+
+## 启动与自检
+
+1. 调用 `at_status`：确认 `network.running`（小队/跨网时）、`capacitySlots > 0`、`memberPolicy.acceptWorkOrders`。
+2. 未入网且需要远程工单：`at_join_network` → `at_list_peers` 看到 Lead `connected: true`。
+3. 编组任务：确认已在 Team（`at_team_join`）；首次可 `at_member_bootstrap({ mode: "member", installCursorRules: true })` 或手动 `at_set_member_policy`（`acceptWorkOrders: auto`）。
+
+##  inbox 与接单
+
+- 定期或在对话中：`at_work_order_inbox`。
+- 有邀约：先读 `workOrder` 的 `kind`、`requiredTags`、`mission.intent`；能接受则 `at_work_order_accept`，否则 `at_work_order_reject`。
+- **不要**在 Lead 机上代跑成员的 `at_work_order_next`（Lead 上 `next` 通常为 null）。
+
+## 执行环（核心）
+
+对**已 accept、assignee 为本机**的工单：
+
+1. `at_work_order_next({ missionId })` → 得到 `running` 工单（已按 **priority** 排序）。
+2. 在本机改代码 / 跑测试 / 审查，范围以工单 `title`、`kind` 为准。
+3. 长跑时可选 `at_work_order_progress`。
+4. `at_work_order_complete`：`summary` 写清做了什么、如何验证；`succeeded` 如实填写。
+5. 若还有 `accepted` 且 `capacitySlots` 允许，继续 `next`。
+
+## 无人值守
+
+本机可另起 **`at-worker`**（见仓库 `docs/AT-WORKER.md`），与 Host Agent 二选一或配合；规则仍适用（Worker 负责 accept/next，复杂实现仍可由 `AIMA_WORKER_EXEC` 调你）。
+
+## 禁止
+
+- 不得把 API Key / Token 写入 `complete` 摘要或发往 P2P。
+- 非白名单远程 `shell` 工单应拒绝。
+- 不要擅自 `at_mission_start` 接管编组 Mission（除非 Team 策略允许你当 Lead）。
+
+## 卡住时
+
+- `at_work_order_active` 列出占槽工单（含 **priority**）；再 `at_work_order_cancel`（assignee 或请 Lead 取消）。
+- `at_status` 看 `capacitySlots`。
+- 依赖未满足：`next` 为空时查 Mission 资源 `aima://missions/{id}` 或 `at_mission_get` 看工单 `deps` 状态。

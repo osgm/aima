@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AT 配置</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--color-background-primary, #f0f2f5);
+        --card: var(--color-background-secondary, #ffffff);
+        --text: var(--color-text-primary, #1f2328);
+        --muted: var(--color-text-secondary, #656d76);
+        --border: var(--color-border-primary, #d0d7de);
+        --accent: #2563eb;
+        --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+        --ok: #157347;
+        --warn: #b54708;
+        --err: #b42318;
+        font-family: var(--font-sans, "Segoe UI", "PingFang SC", sans-serif);
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 14px 16px 24px; background: var(--bg); color: var(--text); max-width: 720px; }
+      h1 { font-size: 17px; margin: 0 0 2px; }
+      p.lead { margin: 0 0 12px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+      .status-bar {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .stat {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .stat .label { font-size: 11px; color: var(--muted); }
+      .stat .value { font-size: 15px; font-weight: 600; margin-top: 2px; word-break: break-all; }
+      .stat .value.muted { font-weight: 400; font-size: 12px; }
+      .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 10px; }
+      .tab {
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+      .panel { display: none; }
+      .panel.active { display: block; }
+      section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+        margin-bottom: 10px;
+      }
+      h2 { font-size: 13px; margin: 0 0 10px; }
+      label { display: block; font-size: 11px; color: var(--muted); margin: 8px 0 4px; }
+      input[type="text"], input[type="password"], input[type="number"], select, textarea {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text);
+        font-size: 13px;
+      }
+      textarea { min-height: 56px; resize: vertical; font-family: inherit; }
+      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .checks { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 6px; }
+      .checks label, .toggle { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 12px; margin: 0; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+      button {
+        border: 0;
+        border-radius: 8px;
+        padding: 8px 14px;
+        background: var(--accent);
+        color: #fff;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+      button.small { padding: 6px 10px; font-size: 12px; }
+      #status { font-size: 12px; color: var(--muted); flex: 1; min-width: 120px; }
+      #status.ok { color: var(--ok); }
+      #status.err { color: var(--err); }
+      #status.warn { color: var(--warn); }
+      .hint { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+      .preset-row { display: flex; flex-wrap: wrap; gap: 8px; }
+      .capacity {
+        height: 6px;
+        background: var(--border);
+        border-radius: 4px;
+        overflow: hidden;
+        margin-top: 6px;
+      }
+      .capacity > span {
+        display: block;
+        height: 100%;
+        background: var(--accent);
+        border-radius: 4px;
+        transition: width 0.2s;
+      }
+      table.wo { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+      table.wo th, table.wo td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+      table.wo th { color: var(--muted); font-weight: 500; }
+      .mono { font-family: ui-monospace, monospace; font-size: 11px; }
+    </style>
+  </head>
+  <body>
+    <h1>AT 本机配置</h1>
+    <p class="lead">写入 `.aima/runtime-config.json` 与策略库。Hub Token 不回显。保存后 Worker 下次启动读取新值。</p>
+
+    <div class="status-bar" id="statusBar">
+      <div class="stat"><div class="label">阶段</div><div class="value" id="livePhase">—</div></div>
+      <div class="stat"><div class="label">并发槽位</div><div class="value" id="liveSlots">—</div><div class="capacity"><span id="capBar" style="width:0%"></span></div></div>
+      <div class="stat"><div class="label">组网</div><div class="value muted" id="liveNet">—</div></div>
+      <div class="stat"><div class="label">peerId</div><div class="value muted mono" id="livePeer">—</div></div>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab active" data-panel="quick">快捷</button>
+      <button type="button" class="tab" data-panel="identity">身份</button>
+      <button type="button" class="tab" data-panel="policy">接单</button>
+      <button type="button" class="tab" data-panel="network">组网</button>
+      <button type="button" class="tab" data-panel="worker">Worker</button>
+    </div>
+
+    <div id="panel-quick" class="panel active">
+      <section>
+        <h2>角色预设</h2>
+        <div class="preset-row">
+          <button type="button" class="secondary small" data-bootstrap="member">成员（auto + 规则）</button>
+          <button type="button" class="secondary small" data-bootstrap="worker">Worker（auto + 规则）</button>
+          <button type="button" class="secondary small" data-bootstrap="lead">Lead 预设</button>
+        </div>
+        <p class="hint">成员/Worker 会设自动接单；前两个会尝试安装 `.cursor/rules`（需 `projectRoot` 正确）。</p>
+      </section>
+      <section>
+        <h2>运维</h2>
+        <div class="preset-row">
+          <button type="button" class="secondary small" id="hubPingBtn">检测 Hub</button>
+          <button type="button" class="secondary small" id="joinNetBtn">启动组网</button>
+          <button type="button" class="secondary small" id="refreshWoBtn">刷新占槽工单</button>
+        </div>
+        <table class="wo" id="woTable" hidden>
+          <thead><tr><th>工单</th><th>状态</th><th>pri</th></tr></thead>
+          <tbody id="woBody"></tbody>
+        </table>
+        <p class="hint" id="woHint">占槽工单需释放时可对 Agent 说：at_work_order_cancel</p>
+      </section>
+    </div>
+
+    <div id="panel-identity" class="panel">
+      <section>
+        <h2>本机身份</h2>
+        <label for="displayName">显示名</label>
+        <input id="displayName" type="text" />
+        <label>角色</label>
+        <div class="checks" id="roles"></div>
+        <label for="tags">标签（逗号分隔）</label>
+        <input id="tags" type="text" />
+        <label for="projectRoot">项目根目录（规则 / Worker）</label>
+        <input id="projectRoot" type="text" placeholder="D:/your/repo" />
+      </section>
+    </div>
+
+    <div id="panel-policy" class="panel">
+      <section>
+        <h2>接单策略</h2>
+        <div class="row">
+          <div>
+            <label for="acceptWorkOrders">接单方式</label>
+            <select id="acceptWorkOrders">
+              <option value="manual">手动</option>
+              <option value="auto">自动</option>
+            </select>
+          </div>
+          <div>
+            <label for="maxConcurrent">最大并发</label>
+            <input id="maxConcurrent" type="number" min="1" />
+          </div>
+        </div>
+        <label for="tokenBudgetPerHour">每小时 token 预算</label>
+        <input id="tokenBudgetPerHour" type="number" min="0" />
+        <div class="checks">
+          <label class="toggle"><input id="trustLan" type="checkbox" /> 信任局域网 Lead</label>
+          <label class="toggle"><input id="allowShellFromUntrusted" type="checkbox" /> 非信任 shell</label>
+          <label class="toggle"><input id="enableInternetDispatch" type="checkbox" /> 默认互联网派发</label>
+        </div>
+        <label for="trustedPeerIds">信任 peerId（逗号分隔）</label>
+        <input id="trustedPeerIds" type="text" />
+      </section>
+    </div>
+
+    <div id="panel-network" class="panel">
+      <section>
+        <h2>组网 / Hub</h2>
+        <label for="hubUrl">Hub URL</label>
+        <input id="hubUrl" type="text" placeholder="http://127.0.0.1:8787" />
+        <label for="hubToken">Hub Token</label>
+        <input id="hubToken" type="password" placeholder="已设置则留空" />
+        <label class="toggle"><input id="clearHubToken" type="checkbox" /> 清除 Token</label>
+        <label for="publicHost">公网入口 IP</label>
+        <input id="publicHost" type="text" />
+        <div class="checks">
+          <label class="toggle"><input id="autoJoinNetwork" type="checkbox" /> 启动 MCP 自动入网</label>
+          <label class="toggle"><input id="hubAutoPublish" type="checkbox" /> Mission 自动发 Hub</label>
+          <label class="toggle"><input id="enableMdns" type="checkbox" /> mDNS</label>
+        </div>
+        <p class="hint">Hub / mDNS / 入口 IP 变更后需重新 `at_join_network`。自动入网下次启动 MCP 生效。</p>
+      </section>
+    </div>
+
+    <div id="panel-worker" class="panel">
+      <section>
+        <h2>at-worker（无人值守）</h2>
+        <div class="row">
+          <div>
+            <label for="workerPollMs">轮询 ms</label>
+            <input id="workerPollMs" type="number" min="500" />
+          </div>
+          <div>
+            <label class="toggle" style="margin-top:28px"><input id="workerJoinNetwork" type="checkbox" /> Worker 入网</label>
+          </div>
+        </div>
+        <label for="workerExec">AIMA_WORKER_EXEC</label>
+        <textarea id="workerExec" placeholder="例：node path/to/worker-stub-exec.mjs"></textarea>
+        <div class="checks">
+          <label class="toggle"><input id="workerRequireExec" type="checkbox" /> 必须配置 EXEC（推荐）</label>
+          <label class="toggle"><input id="workerDryRun" type="checkbox" /> 试运行（不 complete）</label>
+        </div>
+        <p class="hint">启动：<span class="mono">npm run dev:worker</span> 或 <span class="mono">at-worker</span>。与 MCP 共用 dataDir。</p>
+      </section>
+    </div>
+
+    <div class="actions">
+      <button id="saveBtn" type="button">保存全部</button>
+      <button id="reloadBtn" class="secondary" type="button">重新加载</button>
+      <button id="copyPeerBtn" class="secondary small" type="button">复制 peerId</button>
+      <span id="status">正在连接宿主…</span>
+    </div>
+
+    <script>
+      const ROLE_OPTIONS = ["architect", "implementer", "reviewer", "qa", "integrator"];
+      const pending = new Map();
+      let nextId = 1;
+      let lastSnapshot = null;
+
+      const statusEl = document.getElementById("status");
+      const rolesEl = document.getElementById("roles");
+      ROLE_OPTIONS.forEach((role) => {
+        const label = document.createElement("label");
+        label.innerHTML = '<input type="checkbox" value="' + role + '" /> ' + role;
+        rolesEl.appendChild(label);
+      });
+
+      function setStatus(text, kind) {
+        statusEl.textContent = text;
+        statusEl.className = kind || "";
+      }
+
+      function send(message) {
+        window.parent.postMessage(message, "*");
+      }
+
+      function request(method, params) {
+        const id = nextId++;
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          send({ jsonrpc: "2.0", id, method, params });
+        });
+      }
+
+      function parseToolResult(result) {
+        const text = result && result.content && result.content.find((c) => c.type === "text");
+        if (!text || !text.text) throw new Error("empty tool result");
+        return JSON.parse(text.text);
+      }
+
+      async function callTool(name, args) {
+        const result = await request("tools/call", { name, arguments: args || {} });
+        if (result && result.isError) {
+          const text = result.content && result.content[0] && result.content[0].text;
+          throw new Error(text || "tool error");
+        }
+        return parseToolResult(result);
+      }
+
+      function splitCsv(value) {
+        return String(value || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+
+      function fillLive(data) {
+        lastSnapshot = data;
+        const live = data.live || {};
+        const policy = data.policy || {};
+        document.getElementById("livePhase").textContent = live.phase || "M0";
+        const used = live.activeAssignments ?? 0;
+        const max = policy.maxConcurrent ?? 2;
+        const slots = live.capacitySlots ?? Math.max(0, max - used);
+        document.getElementById("liveSlots").textContent = used + " / " + max + "（空 " + slots + "）";
+        const pct = max ? Math.min(100, (used / max) * 100) : 0;
+        document.getElementById("capBar").style.width = pct + "%";
+        const net = live.networkRunning
+          ? "已连接 " + (live.connectedPeers ?? 0) + " / 发现 " + (live.discoveredPeers ?? 0)
+          : "未启动";
+        document.getElementById("liveNet").textContent = net;
+        document.getElementById("livePeer").textContent = data.profile?.peerId || "—";
+      }
+
+      function fillForm(data) {
+        fillLive(data);
+        document.getElementById("displayName").value = data.profile?.displayName || "";
+        document.getElementById("tags").value = (data.profile?.tags || []).join(", ");
+        document.getElementById("projectRoot").value = data.paths?.projectRoot || "";
+        const selected = new Set(data.profile?.roles || []);
+        rolesEl.querySelectorAll("input").forEach((input) => {
+          input.checked = selected.has(input.value);
+        });
+        const policy = data.policy || {};
+        document.getElementById("acceptWorkOrders").value = policy.acceptWorkOrders || "manual";
+        document.getElementById("maxConcurrent").value = policy.maxConcurrent ?? 2;
+        document.getElementById("tokenBudgetPerHour").value = policy.tokenBudgetPerHour ?? 100000;
+        document.getElementById("trustLan").checked = Boolean(policy.trustLan);
+        document.getElementById("allowShellFromUntrusted").checked = Boolean(policy.allowShellFromUntrusted);
+        document.getElementById("enableInternetDispatch").checked = Boolean(policy.enableInternetDispatch);
+        document.getElementById("trustedPeerIds").value = (policy.trustedPeerIds || []).join(", ");
+        const runtime = data.runtime || {};
+        document.getElementById("hubUrl").value = runtime.hubUrl || "";
+        document.getElementById("hubToken").value = "";
+        document.getElementById("hubToken").placeholder = runtime.hubTokenSet
+          ? "已设置，留空保持不变"
+          : "未设置";
+        document.getElementById("clearHubToken").checked = false;
+        document.getElementById("publicHost").value = runtime.publicHost || "";
+        document.getElementById("autoJoinNetwork").checked = Boolean(runtime.autoJoinNetwork);
+        document.getElementById("hubAutoPublish").checked = Boolean(runtime.hubAutoPublish);
+        document.getElementById("enableMdns").checked = runtime.enableMdns !== false;
+        const worker = data.worker || {};
+        document.getElementById("workerPollMs").value = worker.pollMs ?? 3000;
+        document.getElementById("workerExec").value = worker.exec || "";
+        document.getElementById("workerRequireExec").checked = worker.requireExec !== false;
+        document.getElementById("workerJoinNetwork").checked = worker.joinNetwork !== false;
+        document.getElementById("workerDryRun").checked = Boolean(worker.dryRun);
+      }
+
+      function collectForm() {
+        const roles = [...rolesEl.querySelectorAll("input:checked")].map((el) => el.value);
+        const hubToken = document.getElementById("hubToken").value;
+        const payload = {
+          displayName: document.getElementById("displayName").value.trim(),
+          roles,
+          tags: splitCsv(document.getElementById("tags").value),
+          projectRoot: document.getElementById("projectRoot").value.trim(),
+          acceptWorkOrders: document.getElementById("acceptWorkOrders").value,
+          maxConcurrent: Number(document.getElementById("maxConcurrent").value),
+          tokenBudgetPerHour: Number(document.getElementById("tokenBudgetPerHour").value),
+          trustLan: document.getElementById("trustLan").checked,
+          allowShellFromUntrusted: document.getElementById("allowShellFromUntrusted").checked,
+          enableInternetDispatch: document.getElementById("enableInternetDispatch").checked,
+          trustedPeerIds: splitCsv(document.getElementById("trustedPeerIds").value),
+          hubUrl: document.getElementById("hubUrl").value.trim(),
+          autoJoinNetwork: document.getElementById("autoJoinNetwork").checked,
+          hubAutoPublish: document.getElementById("hubAutoPublish").checked,
+          publicHost: document.getElementById("publicHost").value.trim(),
+          enableMdns: document.getElementById("enableMdns").checked,
+          clearHubToken: document.getElementById("clearHubToken").checked,
+          workerPollMs: Number(document.getElementById("workerPollMs").value),
+          workerExec: document.getElementById("workerExec").value.trim(),
+          workerRequireExec: document.getElementById("workerRequireExec").checked,
+          workerJoinNetwork: document.getElementById("workerJoinNetwork").checked,
+          workerDryRun: document.getElementById("workerDryRun").checked,
+        };
+        if (hubToken) payload.hubToken = hubToken;
+        return payload;
+      }
+
+      async function reload() {
+        setStatus("正在读取…");
+        const data = await callTool("at_config_get", {});
+        fillForm(data);
+        setStatus("已加载", "ok");
+      }
+
+      async function save() {
+        setStatus("正在保存…");
+        const data = await callTool("at_config_save", collectForm());
+        fillForm(data);
+        setStatus(data.hint || "已保存", data.networkRestartRequired ? "warn" : "ok");
+      }
+
+      async function refreshWorkOrders() {
+        const data = await callTool("at_work_order_active", {});
+        const body = document.getElementById("woBody");
+        body.innerHTML = "";
+        const list = data.workOrders || [];
+        const table = document.getElementById("woTable");
+        if (!list.length) {
+          table.hidden = true;
+          document.getElementById("woHint").textContent = "当前无占槽工单";
+          return;
+        }
+        table.hidden = false;
+        list.forEach((wo) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td class=\"mono\">" +
+            wo.id +
+            "</td><td>" +
+            wo.status +
+            "</td><td>" +
+            (wo.priority ?? 0) +
+            "</td>";
+          body.appendChild(tr);
+        });
+      }
+
+      document.querySelectorAll(".tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("panel-" + btn.dataset.panel).classList.add("active");
+        });
+      });
+
+      document.querySelectorAll("[data-bootstrap]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.bootstrap;
+          const projectDir = document.getElementById("projectRoot").value.trim();
+          const args = {
+            mode,
+            installCursorRules: mode === "member" || mode === "worker",
+          };
+          if (projectDir) args.projectDir = projectDir;
+          callTool("at_member_bootstrap", args)
+            .then((data) => {
+              return reload().then(() => data);
+            })
+            .then((data) => {
+              setStatus("已应用 " + mode + " 预设", "ok");
+              if (data.installedCursorRules) {
+                setStatus("规则已安装: " + data.installedCursorRules.length + " 个文件", "ok");
+              }
+            })
+            .catch((err) => setStatus(err.message || String(err), "err"));
+        });
+      });
+
+      document.getElementById("hubPingBtn").addEventListener("click", () => {
+        const hubUrl = document.getElementById("hubUrl").value.trim();
+        callTool("at_hub_ping", hubUrl ? { hubUrl } : {})
+          .then((r) => setStatus(r.ok ? "Hub 可达" : "Hub 不可达", r.ok ? "ok" : "err"))
+          .catch((err) => setStatus(err.message, "err"));
+      });
+
+      document.getElementById("joinNetBtn").addEventListener("click", () => {
+        setStatus("正在启动组网…");
+        callTool("at_join_network", { join: true })
+          .then(() => reload())
+          .then(() => setStatus("组网已请求，请看待机状态", "ok"))
+          .catch((err) => setStatus(err.message, "err"));
+      });
+
+      document.getElementById("refreshWoBtn").addEventListener("click", () => {
+        refreshWorkOrders()
+          .then(() => setStatus("占槽工单已刷新", "ok"))
+          .catch((err) => setStatus(err.message, "err"));
+      });
+
+      document.getElementById("copyPeerBtn").addEventListener("click", () => {
+        const id = lastSnapshot?.profile?.peerId;
+        if (!id) return;
+        navigator.clipboard.writeText(id).then(
+          () => setStatus("已复制 peerId", "ok"),
+          () => setStatus(id, "warn"),
+        );
+      });
+
+      window.addEventListener("message", (event) => {
+        const msg = event.data;
+        if (!msg || msg.jsonrpc !== "2.0") return;
+        if (msg.id != null && pending.has(msg.id)) {
+          const waiter = pending.get(msg.id);
+          pending.delete(msg.id);
+          if (msg.error) waiter.reject(new Error(msg.error.message || "request failed"));
+          else waiter.resolve(msg.result);
+          return;
+        }
+        if (msg.method === "ui/notifications/tool-result") {
+          try {
+            fillForm(parseToolResult(msg.params));
+            setStatus("已加载", "ok");
+          } catch {}
+        }
+      });
+
+      document.getElementById("saveBtn").addEventListener("click", () => {
+        save().catch((err) => setStatus(err.message || String(err), "err"));
+      });
+      document.getElementById("reloadBtn").addEventListener("click", () => {
+        reload().catch((err) => setStatus(err.message || String(err), "err"));
+      });
+
+      function notifySize() {
+        send({
+          jsonrpc: "2.0",
+          method: "ui/notifications/size-changed",
+          params: {
+            width: document.documentElement.scrollWidth,
+            height: document.documentElement.scrollHeight,
+          },
+        });
+      }
+
+      const ro = new ResizeObserver(() => notifySize());
+
+      (async () => {
+        try {
+          await request("ui/initialize", {
+            protocolVersion: "2026-01-26",
+            appInfo: { name: "aima-at-config", version: "0.3.0" },
+            appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
+          });
+          send({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+          ro.observe(document.body);
+          notifySize();
+          await reload();
+          await refreshWorkOrders().catch(() => {});
+        } catch (err) {
+          setStatus("MCP Apps 握手失败：" + (err.message || err), "err");
+        }
+      })();
+    </script>
+  </body>
+</html>

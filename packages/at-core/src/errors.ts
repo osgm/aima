@@ -8,7 +8,12 @@ export type AimaErrorCode =
   | "handshake_lease_mismatch"
   | "lead_only"
   | "acceptance_failed"
-  | "plan_invalid";
+  | "plan_invalid"
+  | "dispatch_forbidden"
+  | "cancel_forbidden"
+  | "assignee_only"
+  | "work_order_immutable"
+  | "mission_state_invalid";
 
 export class AimaError extends Error {
   readonly code: AimaErrorCode;

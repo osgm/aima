@@ -1,0 +1,51 @@
+# 一键 Hub + Relay（需先在本机构建 dist，或 compose build）
+#   npm run build --workspace=@aitama/hub && npm run build --workspace=@aitama/relay
+#   docker compose -f deploy/docker-compose.hub.yml up -d
+services:
+  aima-hub:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+      - hub-data:/data
+    command: ["node", "packages/at-hub/dist/index.js"]
+    environment:
+      AIMA_HUB_HOST: "0.0.0.0"
+      AIMA_HUB_PORT: "8787"
+      AIMA_HUB_DATA_DIR: "/data"
+      # AIMA_HUB_TOKEN: "change-me"
+    ports:
+      - "8787:8787"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  aima-relay:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+    command: ["node", "packages/at-relay/dist/index.js"]
+    depends_on:
+      aima-hub:
+        condition: service_healthy
+    environment:
+      AIMA_HUB_URL: "http://aima-hub:8787"
+      AIMA_RELAY_HOST: "0.0.0.0"
+      AIMA_RELAY_PORT: "4001"
+      # 公网部署时设置对外可达地址，否则仅局域网可用
+      # AIMA_RELAY_ADVERTISE_HOST: "your.public.ip"
+      # AIMA_HUB_TOKEN: "change-me"
+    ports:
+      - "4001:4001"
+
+volumes:
+  hub-data:

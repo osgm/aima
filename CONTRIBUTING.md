@@ -11,7 +11,7 @@
 ## 开发环境
 
 - **Node.js** ≥ 20（推荐 22，与 CI 一致）
-- Windows / macOS / Linux 均可；MCP 宿主以 Cursor 为主
+- Windows / macOS / Linux 均可；MCP 宿主不限（Cursor、Claude Desktop、Cline、自研等）
 
 ```bash
 git clone https://github.com/osgm/aima.git
@@ -23,7 +23,7 @@ npm run test
 npm run build
 ```
 
-本地 MCP：复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`。
+本地 MCP：在所用 Host 中配置 `@aitama/mcp`；Cursor 可复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`。
 
 ## 分支与提交
 

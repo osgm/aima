@@ -1,6 +1,6 @@
 {
   "name": "@aitama/core",
-  "version": "0.0.4",
+  "version": "0.0.6",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",
@@ -28,7 +28,8 @@
     "prepublishOnly": "npm run build",
     "pack:dry-run": "npm run build && npm pack --dry-run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "node --import tsx --test src/**/*.test.ts"
+    "test": "node --import tsx --test src/**/*.test.ts",
+    "test:e2e": "node --import tsx --test src/e2e-dual-node.test.ts"
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",

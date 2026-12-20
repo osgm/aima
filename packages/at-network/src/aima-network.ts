@@ -330,9 +330,41 @@ export class AimaNetwork {
     }
   }
 
+  /** 主动拨号（联调 / E2E） */
+  async connectToPeerListen(
+    peerId: string,
+    listenAddrs: string[],
+  ): Promise<void> {
+    if (!this.libp2p) throw new Error("Network not started");
+    const candidates = listenAddrs.flatMap((raw) => {
+      const withoutP2p = raw.split("/p2p/")[0] ?? raw;
+      const locals = [
+        withoutP2p,
+        withoutP2p.replace("/ip4/0.0.0.0/", "/ip4/127.0.0.1/"),
+      ];
+      return locals.map((base) =>
+        base.includes("/p2p/") ? base : `${base}/p2p/${peerId}`,
+      );
+    });
+    for (const full of candidates) {
+      try {
+        await this.libp2p.dial(full as never);
+        return;
+      } catch {
+        /* try next */
+      }
+    }
+    throw new Error("Failed to dial peer");
+  }
+
+  /** @deprecated 优先 `connectToPeerListen`（避免 multiaddr 包版本分叉） */
+  async connectToMultiaddr(addr: string): Promise<void> {
+    await this.dialMultiaddrString(addr);
+  }
+
   /** libp2p 与 workspace 内 @multiformats/multiaddr 版本分叉时拨号 */
   private async dialMultiaddrString(addr: string): Promise<void> {
-    if (!this.libp2p) return;
+    if (!this.libp2p) throw new Error("Network not started");
     await this.libp2p.dial(addr as never);
   }
 

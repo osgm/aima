@@ -11,6 +11,21 @@ function teamToSnapshot(team: Team): TeamSnapshotPayload {
     name: team.name,
     inviteCode: team.inviteCode,
     createdAt: team.createdAt,
+    designatedLeadMode: team.designatedLeadMode,
+    leadPeerIds: team.leadPeerIds ?? [],
+    createdByPeerId: team.createdByPeerId ?? undefined,
+  };
+}
+
+function snapshotToTeam(s: TeamSnapshotPayload): Team {
+  return {
+    id: s.id,
+    name: s.name,
+    inviteCode: s.inviteCode,
+    createdAt: s.createdAt,
+    designatedLeadMode: s.designatedLeadMode ?? false,
+    createdByPeerId: s.createdByPeerId ?? null,
+    leadPeerIds: s.leadPeerIds ?? [],
   };
 }
 
@@ -80,12 +95,12 @@ export function applyTeamWireMessage(
     | { type: "team_member_join"; payload: TeamMemberJoinPayload },
 ): void {
   if (msg.type === "team_announce") {
-    ctx.teams.upsertTeam(msg.payload.team);
+    ctx.teams.upsertTeam(snapshotToTeam(msg.payload.team));
     return;
   }
   if (msg.type === "team_sync") {
     for (const t of msg.payload.teams) {
-      ctx.teams.upsertTeam(t);
+      ctx.teams.upsertTeam(snapshotToTeam(t));
     }
     for (const m of msg.payload.members) {
       try {

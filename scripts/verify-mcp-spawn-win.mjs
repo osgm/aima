@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Windows: verify MCP start patterns that match Cursor (no shell). */
+/** Windows: verify MCP start patterns for Hosts that spawn without shell (e.g. some IDEs). */
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

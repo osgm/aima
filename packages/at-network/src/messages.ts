@@ -32,6 +32,9 @@ export interface TeamSnapshotPayload {
   name: string;
   inviteCode: string;
   createdAt: string;
+  designatedLeadMode?: boolean;
+  leadPeerIds?: string[];
+  createdByPeerId?: string;
 }
 
 export interface TeamMemberJoinPayload {
@@ -69,7 +72,15 @@ export type AimaWireMessage =
       type: "work_order_offer_response";
       payload: { workOrderId: string; accepted: boolean };
     }
-  | { type: "work_order_result"; payload: WorkOrderResultPacket };
+  | { type: "work_order_result"; payload: WorkOrderResultPacket }
+  | {
+      type: "work_order_cancel";
+      payload: {
+        missionId: string;
+        workOrderId: string;
+        reason?: string;
+      };
+    };
 
 export type PeerReach = "lan" | "internet";
 

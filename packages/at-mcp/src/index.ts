@@ -4,14 +4,23 @@ import {
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createAimaCore, type AimaContext, isAimaError } from "@aitama/core";
+import {
+  createAimaCore,
+  AimaError,
+  type AimaContext,
+  isAimaError,
+} from "@aitama/core";
 import { AimaNetwork, fetchHubHealth, getHubMission } from "@aitama/network";
 import {
   maybeAutoPublishMission,
   publishMissionToHub,
 } from "./hub-bridge.js";
 import { z } from "zod";
-import { attachNetworkHandlers, notifyLeadOfResult } from "./network-runtime.js";
+import {
+  attachNetworkHandlers,
+  notifyLeadOfResult,
+  notifyPeerOfWorkOrderCancel,
+} from "./network-runtime.js";
 import {
   broadcastTeamAnnounce,
   broadcastTeamMemberJoin,
@@ -28,6 +37,24 @@ import {
   assertDispatchAllowed,
 } from "./scheduler-bridge.js";
 import { ensureAimaNetwork, resolveNetworkEnv } from "./network-bootstrap.js";
+import {
+  attachToolUiMeta,
+  CONFIG_UI_RESOURCE_URI,
+  registerConfigAppResource,
+} from "./mcp-apps.js";
+import {
+  loadAndApplyRuntimeConfig,
+  saveRuntimeConfig,
+  applyRuntimeConfigToEnv,
+  type RuntimeConfig,
+} from "./runtime-config.js";
+import { buildConfigSnapshot } from "./config-snapshot.js";
+import { runTool } from "./mcp-tool-errors.js";
+import {
+  agentRulesSourceHint,
+  installCursorAgentRules,
+  resolveAimaRepoRoot,
+} from "./agent-rules-install.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -39,6 +66,7 @@ const workOrderInputSchema = z.object({
   deps: z.array(z.string()).optional(),
   requiredTags: z.array(z.string()).optional(),
   estTokens: z.number().int().optional(),
+  priority: z.number().int().optional(),
 });
 
 function jsonText(data: unknown) {
@@ -64,13 +92,25 @@ function resolveTeamFilter(
   return ctx.teams.findTeamByInvite(ref)?.id ?? ref;
 }
 
+const MEMBER_ROLES = [
+  "architect",
+  "implementer",
+  "reviewer",
+  "qa",
+  "integrator",
+] as const;
+
 async function main(): Promise<void> {
   const ctx: AimaContext = createAimaCore();
+  loadAndApplyRuntimeConfig(ctx.dataDir);
   let network: AimaNetwork | null = null;
 
   const getNetwork = (): AimaNetwork => {
     if (!network?.isRunning()) {
-      throw new Error("Network not started; call at_join_network first");
+      throw new AimaError(
+        "network_not_started",
+        "Network not started; call at_join_network first",
+      );
     }
     return network;
   };
@@ -95,6 +135,11 @@ async function main(): Promise<void> {
         tags: node.tags,
         memberPolicy: policy,
         activeAssignments: ctx.missions.countActiveAssignments(node.peerId),
+        capacitySlots: Math.max(
+          0,
+          policy.maxConcurrent -
+            ctx.missions.countActiveAssignments(node.peerId),
+        ),
         network: {
           running: network?.isRunning() ?? false,
           listen: network?.getListenAddresses() ?? [],
@@ -232,12 +277,97 @@ async function main(): Promise<void> {
   );
 
   server.tool(
+    "at_member_bootstrap",
+    "一键成员/Worker 预设（auto 接单、规则路径、Worker 启动提示）；可选安装 Cursor 规则到项目 .cursor/rules",
+    {
+      mode: z.enum(["member", "worker", "lead"]),
+      maxConcurrent: z.number().int().min(1).optional(),
+      installCursorRules: z.boolean().optional(),
+      projectDir: z.string().optional(),
+    },
+    async ({ mode, maxConcurrent, installCursorRules, projectDir }) => {
+      const projectRoot =
+        projectDir?.trim() ||
+        process.env.AIMA_PROJECT_ROOT?.trim() ||
+        process.cwd();
+      const repoRoot =
+        process.env.AIMA_REPO_ROOT?.trim() ||
+        resolveAimaRepoRoot(projectRoot) ||
+        resolveAimaRepoRoot(ctx.dataDir);
+      const rulesHint = agentRulesSourceHint(repoRoot);
+
+      if (mode === "member" || mode === "worker") {
+        ctx.policy.setPolicy({
+          acceptWorkOrders: "auto",
+          maxConcurrent: maxConcurrent ?? 2,
+        });
+      } else if (maxConcurrent !== undefined) {
+        ctx.policy.setPolicy({ maxConcurrent });
+      }
+
+      let installedRules: string[] | undefined;
+      if (installCursorRules) {
+        const out = installCursorAgentRules({
+          projectDir: projectRoot,
+          repoRoot,
+        });
+        installedRules = out.installed;
+      }
+
+      const node = ctx.missions.getOrCreateNodeProfile();
+      const policy = ctx.policy.getPolicy();
+      return jsonText({
+        mode,
+        policy,
+        peerId: node.peerId,
+        agentRules: rulesHint,
+        installedCursorRules: installedRules,
+        nextSteps:
+          mode === "lead"
+            ? [
+                "复制 aima-lead.mdc 到 Host 规则目录",
+                "at_team_create → at_mission_start → apply_plan（含 priority）→ dispatch_auto",
+              ]
+            : [
+                "确认已安装 aima-member.mdc（或 installCursorRules: true）",
+                "at_join_network → at_list_peers",
+                "循环：at_work_order_inbox / at_work_order_active → accept → next → complete",
+              ],
+        worker:
+          mode === "worker"
+            ? {
+                command: "node packages/at-mcp/bin/worker.mjs",
+                env: {
+                  AIMA_DATA_DIR: ctx.dataDir,
+                  AIMA_PROJECT_ROOT: projectRoot,
+                  AIMA_WORKER_REQUIRE_EXEC: "true",
+                  AIMA_WORKER_JOIN_NETWORK: "1",
+                },
+                see: "docs/AT-WORKER.md",
+              }
+            : undefined,
+        priorityAndCancel:
+          "apply_plan 设 priority；卡住用 at_work_order_active + at_work_order_cancel",
+      });
+    },
+  );
+
+  server.tool(
     "at_team_create",
     "创建 AI 团队",
-    { name: z.string() },
-    async ({ name }) => {
-      const team = ctx.teams.createTeam(name);
+    {
+      name: z.string(),
+      designatedLeadMode: z
+        .boolean()
+        .optional()
+        .describe("true：仅 leadPeerIds 可派发；创建者自动成为首位 Lead"),
+    },
+    async ({ name, designatedLeadMode }) => {
       const node = ctx.missions.getOrCreateNodeProfile();
+      const team = ctx.teams.createTeam(name, {
+        designatedLeadMode: designatedLeadMode ?? false,
+        creatorPeerId: node.peerId,
+      });
       const member = ctx.teams.joinTeam(team.id, node.peerId, node.displayName);
       if (network?.isRunning()) {
         await broadcastTeamAnnounce(network, team);
@@ -245,8 +375,29 @@ async function main(): Promise<void> {
       }
       return jsonText({
         team,
-        hint: "队友 at_join_network 后 at_team_join({ team: inviteCode })",
+        hint: "队友 at_join_network 后 at_team_join({ team: inviteCode })；指定 Lead 模式用 at_team_set_dispatch_policy",
       });
+    },
+  );
+
+  server.tool(
+    "at_team_set_dispatch_policy",
+    "编组派发策略：开启 designatedLeadMode 后仅 leadPeerIds 可 at_mission_start(team)",
+    {
+      teamId: z.string(),
+      designatedLeadMode: z.boolean(),
+      leadPeerIds: z.array(z.string()),
+    },
+    async ({ teamId, designatedLeadMode, leadPeerIds }) => {
+      const node = ctx.missions.getOrCreateNodeProfile();
+      const team = ctx.teams.setDispatchPolicy(teamId, node.peerId, {
+        designatedLeadMode,
+        leadPeerIds,
+      });
+      if (network?.isRunning()) {
+        await broadcastTeamAnnounce(network, team);
+      }
+      return jsonText({ team });
     },
   );
 
@@ -300,11 +451,18 @@ async function main(): Promise<void> {
     "团队成员（本地登记 + 在线节点）",
     { teamId: z.string() },
     async ({ teamId }) => {
+      const team = ctx.teams.getTeam(teamId);
       const members = ctx.teams.listMembers(teamId);
       const online = (network?.listPeers() ?? []).filter((p) =>
         p.teamIds.includes(teamId),
       );
-      return jsonText({ teamId, members, onlinePeers: online });
+      return jsonText({
+        teamId,
+        team,
+        members,
+        onlinePeers: online,
+        dispatchLeads: team?.leadPeerIds ?? [],
+      });
     },
   );
 
@@ -320,14 +478,20 @@ async function main(): Promise<void> {
         .string()
         .optional()
         .describe("可选：Mission 记录仓 Git 远程 URL"),
+      team: z
+        .string()
+        .optional()
+        .describe("编组邀请码或 team UUID；指定 Lead 模式下须为编组 Lead"),
     },
     async (args) => {
+      const teamId = resolveTeamFilter(ctx, args.team);
       const mission = ctx.missions.startMission({
         intent: args.intent,
         title: args.title,
         acceptance: args.acceptance,
         repoRef: args.repoRef ?? null,
         recordSpaceGitRemote: args.recordSpaceGitRemote ?? null,
+        teamId: teamId ?? null,
       });
       await maybeAutoPublishMission(ctx, mission.id, network);
       return jsonText({ mission });
@@ -352,11 +516,12 @@ async function main(): Promise<void> {
       missionId: z.string(),
       workOrders: z.array(workOrderInputSchema),
     },
-    async ({ missionId, workOrders }) => {
-      const out = ctx.missions.applyPlan(missionId, workOrders);
-      await maybeAutoPublishMission(ctx, missionId, network);
-      return jsonText(out);
-    },
+    async ({ missionId, workOrders }) =>
+      runTool(async () => {
+        const out = ctx.missions.applyPlan(missionId, workOrders);
+        await maybeAutoPublishMission(ctx, missionId, network);
+        return jsonText(out);
+      }),
   );
 
   server.tool(
@@ -387,7 +552,12 @@ async function main(): Promise<void> {
     },
     async ({ missionId, team, enableInternet, preflight }) => {
       const netwk = getNetwork();
-      const teamId = resolveTeamFilter(ctx, team);
+      const missionRow = ctx.missions.getMission(missionId);
+      if (!missionRow) {
+        throw new Error(`Mission not found: ${missionId}`);
+      }
+      const teamId =
+        resolveTeamFilter(ctx, team) ?? missionRow.teamId ?? undefined;
       const peers = buildSchedulerPeers(ctx, netwk, teamId);
       const leadPolicy = ctx.policy.getPolicy();
       const dispatchNet = resolveLeadDispatchNet(ctx, enableInternet);
@@ -399,7 +569,7 @@ async function main(): Promise<void> {
         dispatchNet,
         { deferRemoteOffers: usePreflight },
       );
-      const mission = ctx.missions.getMission(missionId)!;
+      const mission = missionRow;
       const localPeerId = ctx.missions.getOrCreateNodeProfile().peerId;
       const sent: string[] = [];
       const preflightLog: Awaited<
@@ -873,12 +1043,205 @@ async function main(): Promise<void> {
   );
 
   server.tool(
+    "at_work_order_active",
+    "本机（或指定 peer）占槽工单：offered/accepted/running，按 priority 排序",
+    {
+      peerId: z.string().optional(),
+      missionId: z.string().optional(),
+    },
+    async ({ peerId, missionId }) => {
+      const node = ctx.missions.getOrCreateNodeProfile();
+      const target = peerId ?? node.peerId;
+      let rows = ctx.missions.listActiveWorkOrdersForPeer(target);
+      if (missionId) {
+        rows = rows.filter((w) => w.missionId === missionId);
+      }
+      return jsonText({
+        peerId: target,
+        activeAssignments: rows.length,
+        capacitySlots: Math.max(
+          0,
+          ctx.policy.getPolicy().maxConcurrent -
+            ctx.missions.countActiveAssignments(target),
+        ),
+        workOrders: rows,
+        hint: "释放槽位：at_work_order_cancel；调整顺序：apply_plan 时提高 priority",
+      });
+    },
+  );
+
+  server.tool(
+    "at_work_order_cancel",
+    "取消单条工单（Lead 或受托人）；远程单 Lead 侧会 P2P 通知成员并释放 activeCount",
+    {
+      workOrderId: z.string(),
+      reason: z.string().optional(),
+    },
+    async ({ workOrderId, reason }) => {
+      const result = ctx.missions.cancelWorkOrder(workOrderId, { reason });
+      ctx.handshakes.releaseMemberLease(workOrderId);
+      if (result.notifyPeerId && network?.isRunning()) {
+        await notifyPeerOfWorkOrderCancel(network, result.notifyPeerId, {
+          missionId: result.mission.id,
+          workOrderId,
+          reason,
+        });
+      }
+      return jsonText(result);
+    },
+  );
+
+  server.tool(
     "at_mission_cancel",
     "取消 Mission",
     { missionId: z.string() },
     async ({ missionId }) =>
       jsonText({ mission: ctx.missions.cancelMission(missionId) }),
   );
+
+  registerConfigAppResource(server);
+
+  server.tool(
+    "at_config_open",
+    "打开 AT 可视化配置页（需宿主支持 MCP Apps）。返回当前配置摘要，不含 Hub Token 明文。",
+    {},
+    async () =>
+      jsonText({
+        ...buildConfigSnapshot(ctx, network),
+        hint: "请在支持 MCP Apps 的宿主中查看配置页；也可调用 at_config_get / at_config_save",
+      }),
+  );
+
+  server.tool(
+    "at_config_get",
+    "读取本机 AT 配置（身份、策略、Hub/组网、Worker、实时状态）。不返回 Hub Token 明文。",
+    {},
+    async () => jsonText(buildConfigSnapshot(ctx, network)),
+  );
+
+  server.tool(
+    "at_config_save",
+    "保存本机 AT 配置到 .aima/runtime-config.json 与本地策略库。hubToken 留空表示保持原值。",
+    {
+      displayName: z.string().optional(),
+      roles: z.array(z.enum(MEMBER_ROLES)).optional(),
+      tags: z.array(z.string()).optional(),
+      acceptWorkOrders: z.enum(["manual", "auto"]).optional(),
+      maxConcurrent: z.number().int().min(1).optional(),
+      tokenBudgetPerHour: z.number().int().optional(),
+      trustLan: z.boolean().optional(),
+      trustedPeerIds: z.array(z.string()).optional(),
+      allowShellFromUntrusted: z.boolean().optional(),
+      enableInternetDispatch: z.boolean().optional(),
+      hubUrl: z.string().optional(),
+      hubToken: z.string().optional(),
+      clearHubToken: z.boolean().optional(),
+      autoJoinNetwork: z.boolean().optional(),
+      hubAutoPublish: z.boolean().optional(),
+      publicHost: z.string().optional(),
+      enableMdns: z.boolean().optional(),
+      projectRoot: z.string().optional(),
+      workerPollMs: z.number().int().min(500).optional(),
+      workerRequireExec: z.boolean().optional(),
+      workerExec: z.string().optional(),
+      workerJoinNetwork: z.boolean().optional(),
+      workerDryRun: z.boolean().optional(),
+    },
+    async (patch) => {
+      const node = ctx.missions.getOrCreateNodeProfile();
+      if (patch.displayName?.trim()) {
+        ctx.missions.bindNetworkPeerId(node.peerId, patch.displayName.trim());
+      }
+      ctx.policy.updateProfile(patch.roles, patch.tags);
+      ctx.policy.setPolicy({
+        ...(patch.acceptWorkOrders !== undefined
+          ? { acceptWorkOrders: patch.acceptWorkOrders }
+          : {}),
+        ...(patch.maxConcurrent !== undefined
+          ? { maxConcurrent: patch.maxConcurrent }
+          : {}),
+        ...(patch.tokenBudgetPerHour !== undefined
+          ? { tokenBudgetPerHour: patch.tokenBudgetPerHour }
+          : {}),
+        ...(patch.trustLan !== undefined ? { trustLan: patch.trustLan } : {}),
+        ...(patch.trustedPeerIds !== undefined
+          ? { trustedPeerIds: patch.trustedPeerIds }
+          : {}),
+        ...(patch.allowShellFromUntrusted !== undefined
+          ? { allowShellFromUntrusted: patch.allowShellFromUntrusted }
+          : {}),
+        ...(patch.enableInternetDispatch !== undefined
+          ? { enableInternetDispatch: patch.enableInternetDispatch }
+          : {}),
+      });
+
+      const runtimePatch: RuntimeConfig = {};
+      if (patch.hubUrl !== undefined) runtimePatch.hubUrl = patch.hubUrl.trim();
+      if (patch.clearHubToken) runtimePatch.hubToken = "";
+      else if (patch.hubToken?.trim()) runtimePatch.hubToken = patch.hubToken.trim();
+      if (patch.autoJoinNetwork !== undefined) {
+        runtimePatch.autoJoinNetwork = patch.autoJoinNetwork;
+      }
+      if (patch.hubAutoPublish !== undefined) {
+        runtimePatch.hubAutoPublish = patch.hubAutoPublish;
+      }
+      if (patch.publicHost !== undefined) {
+        runtimePatch.publicHost = patch.publicHost.trim();
+      }
+      if (patch.enableMdns !== undefined) runtimePatch.enableMdns = patch.enableMdns;
+      if (patch.projectRoot !== undefined) {
+        runtimePatch.projectRoot = patch.projectRoot.trim();
+      }
+      if (patch.workerPollMs !== undefined) {
+        runtimePatch.workerPollMs = patch.workerPollMs;
+      }
+      if (patch.workerRequireExec !== undefined) {
+        runtimePatch.workerRequireExec = patch.workerRequireExec;
+      }
+      if (patch.workerExec !== undefined) {
+        runtimePatch.workerExec = patch.workerExec.trim();
+      }
+      if (patch.workerJoinNetwork !== undefined) {
+        runtimePatch.workerJoinNetwork = patch.workerJoinNetwork;
+      }
+      if (patch.workerDryRun !== undefined) {
+        runtimePatch.workerDryRun = patch.workerDryRun;
+      }
+
+      const saved = saveRuntimeConfig(ctx.dataDir, runtimePatch);
+      applyRuntimeConfigToEnv(saved);
+
+      const networkRestartRequired = Boolean(
+        network?.isRunning() &&
+          (patch.hubUrl !== undefined ||
+            patch.publicHost !== undefined ||
+            patch.enableMdns !== undefined),
+      );
+      return jsonText({
+        ...buildConfigSnapshot(ctx, network),
+        saved: true,
+        networkRestartRequired,
+        hint: networkRestartRequired
+          ? "已保存。Hub/mDNS/入口 IP 变更需重新 at_join_network 后生效。"
+          : "已保存到本地 .aima/",
+      });
+    },
+  );
+
+  attachToolUiMeta(server, {
+    at_config_open: {
+      ui: {
+        resourceUri: CONFIG_UI_RESOURCE_URI,
+        visibility: ["model", "app"],
+      },
+    },
+    at_config_get: { ui: { visibility: ["model", "app"] } },
+    at_config_save: { ui: { visibility: ["model", "app"] } },
+    at_member_bootstrap: { ui: { visibility: ["model", "app"] } },
+    at_hub_ping: { ui: { visibility: ["model", "app"] } },
+    at_work_order_active: { ui: { visibility: ["model", "app"] } },
+    at_join_network: { ui: { visibility: ["app"] } },
+  });
 
   const netEnv = resolveNetworkEnv();
   if (netEnv.autoJoin) {

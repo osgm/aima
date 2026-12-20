@@ -1,4 +1,5 @@
 import type { MemberRole, WorkOrder } from "./types.js";
+import { sortWorkOrdersForQueue } from "./work-order-queue.js";
 import type { DispatchNetworkOptions } from "./dispatch-options.js";
 import type { MemberPolicy } from "./member-policy.js";
 import { kindAllowedForPeer } from "./member-policy.js";
@@ -156,7 +157,7 @@ export function planAutoDispatch(
   net: DispatchNetworkOptions,
 ): DispatchChoice[] {
   const choices: DispatchChoice[] = [];
-  for (const wo of workOrders) {
+  for (const wo of sortWorkOrdersForQueue(workOrders)) {
     if (wo.status !== "planned" && wo.status !== "failed") continue;
     if (!depsOk(wo)) continue;
     if (wo.assigneePeerId) continue;

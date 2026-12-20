@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- 工单 `priority`、`at_work_order_cancel`、P2P `work_order_cancel`；`at_status.capacitySlots`。
+- 无人值守 `at-worker` CLI（[AT-WORKER.md](docs/AT-WORKER.md)）。
+- 可视化配置页 v0.3：状态条、分页、成员/Worker 预设、占槽工单表、Worker 字段持久化到 `runtime-config.json`。
+- 增量 `apply_plan`（新增工单 + 补丁 `planned`）；`mcp-tool-errors` `[code]` 映射。
+- `connectToPeerListen`、libp2p 双节点 E2E（`npm run test:e2e:p2p`）；`@aitama/executor` `runWorkerExecCommand`。
+- 成员 bootstrap、Hub 部署文档、Agent 规则安装脚本。
+
+### Fixed
+
+- Lead 侧 `applyRemoteResult` 可从 `offered`/`accepted` 落终态（P2P 回传）。
+- MCP Apps 可视化配置：`at_config_open` / `at_config_get` / `at_config_save`，页面资源 `ui://aima-at/config.html`。
+
 ## [0.0.5] - 2026-12-20
 
 ### Fixed
@@ -15,7 +29,7 @@
 ### Changed
 
 - npm scope **`@aitama`**（`core` / `network` / `mcp`）；MCP 配置示例与 README 同步。
-- Windows：**Cursor 勿用裸 `npx`**，改用 [`config/mcp.npm.windows.example.json`](config/mcp.npm.windows.example.json)（`cmd /c npx`）；本仓开发用 `node` + `packages/at-mcp/bin/run.mjs`。
+- Windows：部分 MCP Host **勿用裸 `npx`**，改用 [`config/mcp.npm.windows.example.json`](config/mcp.npm.windows.example.json)（`cmd /c npx`）；本仓开发用 `node` + `packages/at-mcp/bin/run.mjs`。
 - `@aitama/mcp`：`bin/run.mjs` 入口；`npm run verify:mcp` 自检脚本。
 
 ## [0.0.1] - 2026-12-19

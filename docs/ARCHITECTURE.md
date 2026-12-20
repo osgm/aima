@@ -7,7 +7,7 @@ packages/
   at-mcp/      MCP stdio 工具与 Resources（aima://missions/{id}）
   at-hub/      可选 Presence + Mission 快照 + Relay 登记
   at-relay/    Circuit relay 进程脚手架
-  at-executor/ Host Agent 占位（执行由 Cursor Agent 完成）
+  at-executor/ 可选：按 MCP Host 适配执行入口（M0–M2 由 Host Agent 直接完成工单）
 ```
 
 **数据流**：Lead `at_mission_start` → `apply_plan` → `dispatch_auto`（preflight + offer）→ 成员 `accept` → `complete` → 记录空间 + P2P `work_order_result`。

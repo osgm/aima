@@ -33,6 +33,11 @@ export {
 export { AimaError, isAimaError } from "./errors.js";
 export type { AimaErrorCode } from "./errors.js";
 export { depsSatisfied, hasCycle } from "./mission-service.js";
+export {
+  compareWorkOrdersForQueue,
+  sortWorkOrdersForQueue,
+  DEFAULT_WORK_ORDER_PRIORITY,
+} from "./work-order-queue.js";
 
 import path from "node:path";
 import { openDatabase } from "./db.js";
@@ -55,8 +60,8 @@ export function createAimaCore(options?: { dataDir?: string }): AimaContext {
     options?.dataDir ??
     path.join(process.cwd(), ".aima");
   const db = openDatabase(dataDir);
-  const missions = new MissionService(db, dataDir);
   const teams = new TeamService(db);
+  const missions = new MissionService(db, dataDir, teams);
   const policy = new MemberPolicyService(db);
   missions.getOrCreateNodeProfile();
   policy.getPolicy();

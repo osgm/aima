@@ -31,9 +31,11 @@ function wo(partial: Partial<WorkOrder> & Pick<WorkOrder, "id">): WorkOrder {
     deps: partial.deps ?? [],
     requiredTags: partial.requiredTags ?? [],
     estTokens: partial.estTokens ?? null,
+    priority: partial.priority ?? 0,
     status: partial.status ?? "planned",
     resultSummary: null,
     branch: null,
+    lastProgressAt: null,
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
   };

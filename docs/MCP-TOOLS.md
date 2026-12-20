@@ -15,7 +15,7 @@
 
 | 参数 | 无 |
 
-**返回要点**：`phase`（`M0` / `M2`）、`memberPolicy`、`activeAssignments`、`network.running`、`network.hubUrl`（环境变量 `AIMA_HUB_URL` 或 join 时传入）、`teams`。
+**返回要点**：`phase`（`M0` / `M2`）、`memberPolicy`、`activeAssignments`、`capacitySlots`（`maxConcurrent - activeAssignments`）、`network.running`、`network.hubUrl`（环境变量 `AIMA_HUB_URL` 或 join 时传入）、`teams`。
 
 ---
 
@@ -78,13 +78,43 @@
 
 ---
 
+### `at_config_open`
+
+打开本机可视化配置页（`ui://aima-at/config.html`）。**仅支持 MCP Apps 的宿主**会内嵌渲染；其他宿主仍返回 JSON 摘要。
+
+页面能力（v0.3）：
+
+- **状态条**：阶段、并发槽位、组网、peerId
+- **分页**：快捷预设 / 身份 / 接单 / 组网 / **Worker**
+- **快捷**：`at_member_bootstrap`（成员·Worker·Lead）、`at_hub_ping`、`at_join_network`、`at_work_order_active` 列表
+- **保存**：`at_config_save` 写入 `.aima/runtime-config.json` 与策略库
+
+`at_config_get` 额外返回：`paths`（dataDir、projectRoot）、`worker`（轮询、EXEC、requireExec 等）、`live`（实时 activeAssignments、connectedPeers 等）。
+
+`at_config_save` 可改：身份与策略字段，以及 `projectRoot`、`hubUrl` / `hubToken` / 组网开关、**`workerPollMs` / `workerExec` / `workerRequireExec` / `workerJoinNetwork` / `workerDryRun`**。Hub Token 只写不回显。
+
+---
+
 ## Team（P2P `team_*` 同步 + presence）
 
 ### `at_team_create`
 
-| 参数 | `name` |
+| 参数 | 说明 |
+|------|------|
+| `name` | 编组名称 |
+| `designatedLeadMode?` | `true`：仅 **指定 Lead** 可对该编组 `at_mission_start(team=…)`；**创建者自动成为首位 Lead** |
 
-**返回**：`team`、`inviteCode`。队友需 **先** `at_join_network` 并与本机连通后，方可 `at_team_join`（`team_announce` / `team_sync`）。
+**返回**：`team`（含 `inviteCode`、`designatedLeadMode`、`leadPeerIds`）。队友需 **先** `at_join_network` 并与本机连通后，方可 `at_team_join`（`team_announce` / `team_sync`）。
+
+### `at_team_set_dispatch_policy`
+
+| 参数 | 说明 |
+|------|------|
+| `teamId` | 编组 UUID |
+| `designatedLeadMode` | 是否启用指定 Lead 模式 |
+| `leadPeerIds` | 可派发的 peerId 列表（**可多个**；须已是编组成员） |
+
+**权限**：编组创建者，或（已开启指定 Lead 时）当前 Lead 列表中的节点。变更后 `team_announce` 同步。
 
 ### `at_team_join`
 
@@ -106,17 +136,19 @@
 
 ### `at_mission_start`
 
-| 参数 | `intent`（必填）、`title?`、`acceptance?[]`、`repoRef?` |
+| 参数 | `intent`（必填）、`title?`、`acceptance?[]`、`repoRef?`、`team?`（邀请码或 UUID） |
 
-本机为 **Lead**。状态 `planning`。
+本机为 **Lead**。状态 `planning`。若编组 **designatedLeadMode** 且本机不在 `leadPeerIds`，调用失败（`dispatch_forbidden`）。
+
+**未绑编组**：不传 `team` 时与原先一致，任意节点可随时起 Mission（非编组范围）。
 
 ### `at_mission_apply_plan`
 
 | 参数 | `missionId`、`workOrders[]` |
 
-工单字段：`workOrderId?`、`title`、`kind`、`assignedRole?`、`deps?`、`requiredTags?`、`estTokens?`。
+工单字段：`workOrderId?`、`title`、`kind`、`assignedRole?`、`deps?`、`requiredTags?`、`estTokens?`、`priority?`（整数，**越大越先**派发与 `at_work_order_next`）。
 
-**限制**：同一 Mission **仅允许首次** apply（二次规划未实现）。
+**增量**：已有工单时可 **新增** `workOrderId`；对 **`planned` / `failed` 且无 assignee** 的工单可 **同 id 补丁**（改 `title`、`priority`、`deps` 等）。已派发工单不可改。
 
 ### `at_mission_get`
 
@@ -211,16 +243,27 @@ Lead 接受后工单为 `accepted`（P2P `offer_response`）；成员 reject 后
 
 写入记录空间；非 Lead 且已组网时向 Lead 发送完整 `work_order_result` 包。
 
+### `at_member_bootstrap`
+
+一键成员/Worker/Lead 预设：`member`/`worker` 设 `acceptWorkOrders: auto`；返回规则路径与 Worker 环境提示。`installCursorRules: true` 时复制到 `projectDir/.cursor/rules`（默认 `AIMA_PROJECT_ROOT` 或 cwd）。
+
+### `at_work_order_active`
+
+列出占槽工单（`offered`/`accepted`/`running`），按 **priority** 排序；配合 **cancel** 释放槽位。
+
+### `at_work_order_cancel`
+
+取消**单条**工单（非终端 → `cancelled`），释放受托人 `activeCount`。
+
+| 参数 | `workOrderId`、`reason?` |
+
+**权限**：Mission **Lead** 或当前 **assignee**。Lead 取消已派发到远程成员的工单时，向成员发送 P2P `work_order_cancel`。
+
 ---
 
-## 规划但未实现
+更多工具与资源见 [DESIGN.md §7](./DESIGN.md)。握手与记录空间：[DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)。
 
-| Tool | 文档 |
-|------|------|
-| `at_mission_plan` / `at_work_order_get` / `at_mission_handoff` | [DESIGN.md §7](./DESIGN.md) |
-| MCP Resources `aima://missions/{id}` | [DESIGN.md §7](./DESIGN.md) |
-
-握手与记录空间设计详见 [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)。
+工具失败时 message 常以 **`[code]`** 前缀（如 `[network_not_started]`、`[plan_invalid]`）。
 
 ---
 

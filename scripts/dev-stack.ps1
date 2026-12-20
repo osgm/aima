@@ -3,8 +3,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-npm run build --workspace=@aima/hub
-npm run build --workspace=@aima/relay
+npm run build --workspace=@aitama/hub
+npm run build --workspace=@aitama/relay
 
 $dataDir = Join-Path $root ".aima-hub-data"
 New-Item -ItemType Directory -Force -Path $dataDir | Out-Null

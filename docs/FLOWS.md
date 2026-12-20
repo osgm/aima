@@ -9,11 +9,11 @@
 ```mermaid
 flowchart LR
   User[开发者]
-  Cursor[Cursor Agent]
+  Agent[Host Agent]
   MCP[AT MCP Server]
   Core[at-core\nMission / 工单 / SQLite]
-  User --> Cursor
-  Cursor -->|stdio tools| MCP
+  User --> Agent
+  Agent -->|stdio tools| MCP
   MCP --> Core
 ```
 
@@ -94,7 +94,7 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
   participant U as 用户
-  participant A as Cursor Agent
+  participant A as Host Agent
   participant M as at-mcp
   participant C as at-core
 

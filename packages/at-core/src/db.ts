@@ -111,4 +111,49 @@ function applyMigrations(db: Database.Database): void {
       `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (3, ?)`,
     ).run(new Date().toISOString());
   }
+  if (version < 4) {
+    const tcols = db.prepare(`PRAGMA table_info(teams)`).all() as {
+      name: string;
+    }[];
+    if (!tcols.some((c) => c.name === "designated_lead_mode")) {
+      db.exec(
+        `ALTER TABLE teams ADD COLUMN designated_lead_mode INTEGER NOT NULL DEFAULT 0`,
+      );
+    }
+    if (!tcols.some((c) => c.name === "created_by_peer_id")) {
+      db.exec(`ALTER TABLE teams ADD COLUMN created_by_peer_id TEXT`);
+    }
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS team_dispatch_leads (
+        team_id TEXT NOT NULL REFERENCES teams(id),
+        peer_id TEXT NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (team_id, peer_id)
+      );
+    `);
+    const mcols = db.prepare(`PRAGMA table_info(missions)`).all() as {
+      name: string;
+    }[];
+    if (!mcols.some((c) => c.name === "team_id")) {
+      db.exec(`ALTER TABLE missions ADD COLUMN team_id TEXT`);
+    }
+    db.pragma("user_version = 4");
+    db.prepare(
+      `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (4, ?)`,
+    ).run(new Date().toISOString());
+  }
+  if (version < 5) {
+    const wcols = db.prepare(`PRAGMA table_info(work_orders)`).all() as {
+      name: string;
+    }[];
+    if (!wcols.some((c) => c.name === "priority")) {
+      db.exec(
+        `ALTER TABLE work_orders ADD COLUMN priority INTEGER NOT NULL DEFAULT 0`,
+      );
+    }
+    db.pragma("user_version = 5");
+    db.prepare(
+      `INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (5, ?)`,
+    ).run(new Date().toISOString());
+  }
 }

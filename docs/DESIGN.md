@@ -11,7 +11,7 @@
 
 ### 1.1 要解决什么问题
 
-单人 + 单 Agent 面对大需求时，规划、实现、审查、联调挤在一端，上下文爆满、角色混杂。AT 把**已经连上的各个 AI 端**（同事的 Cursor、本机第二实例、专精前端的队友机等）组织成**有编制、有分工、有统一目标**的虚拟小组，用协同开发的方式**合力交付一件确定的开发事项**。
+单人 + 单 Agent 面对大需求时，规划、实现、审查、联调挤在一端，上下文爆满、角色混杂。AT 把**已经连上的各个 AI 端**（任意 **MCP 宿主**上的 Agent：IDE 插件、桌面客户端、CLI、自研编排器等）组织成**有编制、有分工、有统一目标**的虚拟小组，用协同开发的方式**合力交付一件确定的开发事项**。
 
 **核心隐喻**：不是「把机器当矿池挖闲算力」，而是**「项目组 + 多个 AI 成员」**在同一张任务板（Mission）上协作。
 
@@ -82,6 +82,18 @@ flowchart LR
 | 成员能力 | 登记角色标签、并发、本机 Token 预算（团队内可见摘要） |
 | 网络 | 局域网组队零配置 + 互联网远程队友同一套 Team 语义 |
 | MCP | Host 内工具即「建队、开 Mission、看板、指派、合并结果」 |
+| **宿主无关** | **不绑定 Cursor**；凡实现 [Model Context Protocol](https://modelcontextprotocol.io)（stdio/SSE 等）且能调用工具的 **Host + Agent**，均可作为 AT 节点 |
+
+### 1.6 MCP 宿主与执行模型（设计边界）
+
+| 层级 | 职责 | 与具体产品的关系 |
+|------|------|-------------------|
+| **AT MCP（本仓库）** | Mission/工单状态机、编组、P2P 派发、记录空间、可选 Hub | **协议与数据面**；只要求 Host 能调 MCP 工具 |
+| **MCP Host** | 加载 `@aitama/mcp`，把工具暴露给上层 Agent（Cursor、Claude Desktop、Cline、Zed、自研服务等） | **接入层**；各 Host 自有 `mcp.json` / 配置路径，仓库示例以 Cursor 路径为**一种**参考 |
+| **Host Agent（执行者）** | 读工单、改仓库、跑命令、写 `complete` 摘要 | **执行面**；由用户选用的模型与自动化策略决定，AT 不内嵌 LLM、不强制某一家 IDE |
+| **Executor 插件（远期）** | `at-executor`：按 Host 适配 unattended 触发（SDK/Webhook） | **可选**；按 Host 分别集成，非首版前提 |
+
+**设计目的（更正）**：做 **跨宿主、跨厂商** 的「协同开发任务总线」——让多个**人 + 各自选的 AI 工具链**在同一张 Mission 上分工，而不是做「Cursor 增强包」或「远程遥控某一家的 Agent」。
 
 ---
 
@@ -120,7 +132,7 @@ flowchart LR
 
 - **为何不单独选「纯 P2P 无辅助」**：互联网首连成功率依赖 bootstrap；一个可自托管、可关断的 **Rendezvous**（HTTP/WebSocket + peer 列表）提高实施性，且**任务正文与 Token 仍尽量点对点**。
 - **语言栈（实施性）**：
-  - **Node.js**：`@libp2p/*` + MCP SDK，与 Cursor 生态一致，首版最快。
+  - **Node.js**：`@libp2p/*` + MCP SDK，与主流 MCP Host 部署方式一致，首版最快。
   - **Rust**：`rust-libp2p`，适合后续高性能执行器；MCP 可用 sidecar。
   - **首版建议**：单进程 **Node AT = MCP Server + libp2p Swarm**。
 
@@ -137,7 +149,7 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  subgraph Host["MCP Host e.g. Cursor"]
+  subgraph Host["MCP Host\n任意兼容客户端"]
     Agent[Agent / LLM]
   end
 
@@ -220,7 +232,7 @@ flowchart TB
   "displayName": "dev-alice",
   "teamIds": ["team-uuid"],
   "roles": ["implementer"],
-  "tags": ["typescript", "cursor", "gpt-4o"],
+  "tags": ["typescript", "vue", "gpt-4o"],
   "capacity": {
     "maxConcurrent": 2,
     "idleCpuPercent": 40,
@@ -292,7 +304,7 @@ planning → executing → integrating → done
 ## 五、端到端流程（团队协同一事）
 
 1. **组队**：各开发者启动 AT，局域网/互联网发现彼此，`at_team_join` 进入同一 **Team**（或 Lead `at_team_create` 邀请）。
-2. **开 Mission**：用户在 Cursor 描述「我们要做的事」；Agent 调用 `at_mission_start(intent, acceptance, repoRef)`，本机成为 **Lead**。
+2. **开 Mission**：用户在 **Host 里与 Agent 对话**描述「我们要做的事」；Agent 调用 `at_mission_start(intent, acceptance, repoRef)`，本机成为 **Lead**。
 3. **团队计划**：Lead 的 Planner（LLM）输出 **Mission DAG**（工单 + 角色 + 依赖 + 验收片段）；可通过 MCP 让人类确认计划。
 4. **派发前握手（建议，详见 [DISPATCH-AND-RESULTS.md](./DISPATCH-AND-RESULTS.md)）**：对候选成员发 **`dispatch_handshake`**，确认 `canAccept`（Policy、并发、仓库/记录空间就绪）；**仅握手通过者**进入调度与正式派单，避免「派出去无法执行」。
 5. **指派**：Scheduler 按角色/标签/负载/网络梯队为每条就绪工单选择成员（本机可兼多工单，但受并发限制）。
@@ -448,7 +460,7 @@ sequenceDiagram
 {
   "displayName": "alice-laptop",
   "roles": ["implementer", "reviewer"],
-  "tags": ["typescript", "vue", "cursor"],
+  "tags": ["typescript", "vue"],
   "defaultTeamId": null,
   "network": {
     "enableMdns": true,
@@ -465,7 +477,7 @@ sequenceDiagram
     "allowShellFromUntrusted": false
   },
   "planner": {
-    "provider": "cursor",
+    "provider": "mcp-host",
     "model": null
   },
   "seed": {
@@ -525,7 +537,7 @@ aima/
 ## 十四、开放问题（后续迭代）
 
 - 仓库同步：git bundle vs sparse checkout vs IPFS（体积与延迟权衡）  
-- Cursor 专用执行器：官方 API/CLI 能力边界与许可  
+- 各 Host 专用 Executor 适配（Cursor SDK、CLI、自定义 Webhook 等）：按宿主能力与许可分别集成  
 - 双 Lead / Mission 移交时的工单锁与所有权  
 - 成员贡献度量：用于团队内可见「谁做了哪块」（非结算也可先做展示）  
 - 虚拟组网（Tailscale 等）：**维持计划外**，除非日后单独立项  

@@ -16,7 +16,7 @@ body:
     attributes:
       label: 组件
       options:
-        - at-mcp / Cursor MCP
+        - at-mcp / MCP Host 接入
         - at-core（Mission / 调度）
         - at-network（libp2p）
         - 文档

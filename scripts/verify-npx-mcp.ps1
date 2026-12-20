@@ -1,4 +1,4 @@
-# Verifies npx can run @aitama/mcp (same as Cursor User MCP config).
+# Verifies npx can run @aitama/mcp (typical User MCP config on Windows).
 $ErrorActionPreference = "Stop"
 $pkg = if ($args[0]) { $args[0] } else { "@aitama/mcp@latest" }
 Write-Host "Testing npx -y $pkg via MCP stdio verify..."

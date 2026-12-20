@@ -142,7 +142,37 @@ async function handleMessage(
       ...msg.payload,
       fromPeerId,
     });
+    return;
   }
+  if (msg.type === "work_order_cancel") {
+    const mission = ctx.missions.getMission(msg.payload.missionId);
+    if (!mission || mission.leadPeerId !== fromPeerId) {
+      console.error(
+        "[aima-at] ignored work_order_cancel: sender is not Mission Lead",
+      );
+      return;
+    }
+    const wo = ctx.missions.applyRemoteCancel(msg.payload);
+    if (wo) {
+      ctx.handshakes.releaseMemberLease(wo.id);
+    }
+  }
+}
+
+export async function notifyPeerOfWorkOrderCancel(
+  network: AimaNetwork,
+  peerId: string,
+  payload: {
+    missionId: string;
+    workOrderId: string;
+    reason?: string;
+  },
+): Promise<void> {
+  if (!network.isRunning()) return;
+  await network.send(peerId, {
+    type: "work_order_cancel",
+    payload,
+  });
 }
 
 export async function notifyLeadOfResult(

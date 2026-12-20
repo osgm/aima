@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/osgm/aima/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/osgm/aima/actions/workflows/ci.yml)
 
-**协同开发 MCP**：把各开发者机器上的 AI Agent 编组成 **AI 团队**，合力完成一件开发事项（Mission）。
+**协同开发 MCP**：通过标准 **Model Context Protocol**，把各开发者机器上、**任意 MCP 宿主**里的 AI Agent 编组成 **AI 团队**，合力完成一件开发事项（Mission）。**不绑定 Cursor**；Cursor 仅为常用配置示例之一。
 
 | | |
 |--|--|
@@ -10,7 +10,7 @@
 | **简称** | AT（Aima Team） |
 | **许可** | [GPL-2.0](./LICENSE) |
 
-**English (short)**：Aima Team (AT) is an MCP server that groups AI coding agents on developer machines into a team for one **Mission** — shared plan, work orders, and P2P dispatch over libp2p (LAN-first).
+**English (short)**：Aima Team (AT) is a **host-agnostic** MCP server: any MCP-compatible client can expose its agent as a team member for one **Mission** — shared plan, work orders, and P2P dispatch over libp2p (LAN-first). Execution stays on each machine’s **Host Agent**; AT is the coordination layer, not a single-IDE plugin.
 
 ## 当前能力（诚实阶段）
 
@@ -54,18 +54,18 @@ npm run test
 npm run build
 ```
 
-在 Cursor 中复制 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 为 `.cursor/mcp.json`，启用 **aima-at**。
+在你的 **MCP 宿主**中配置并启用 **aima-at**（stdio 启动 `@aitama/mcp`）。仓库内 [`.cursor/mcp.json.example`](./.cursor/mcp.json.example) 是 **Cursor** 的配置示例；其他 Host 请按其文档添加等价的 MCP server 条目（命令一般为 `npx -y @aitama/mcp` 或 `node …/run.mjs`）。
 
 ### 从 npm 使用（发布后）
 
 **要求**：本机 **Node.js ≥ 20**（首次 `npx` 会安装 `@aitama/mcp` 及原生依赖 `better-sqlite3`，需能访问 npm registry）。
 
-1. 复制 MCP 配置到 **项目级** `.cursor/mcp.json` 或 **全局** `~/.cursor/mcp.json`：  
-   - **Windows（Cursor 推荐）**：[`config/mcp.npm.windows.example.json`](./config/mcp.npm.windows.example.json)（`cmd /c npx`，避免裸 `npx` 启动失败且无日志）  
+1. 将 MCP 配置写入宿主规定的位置（Cursor：项目/全局 `.cursor/mcp.json`；其他客户端见其官方说明）：  
+   - **Windows（部分 Host 需 `cmd /c npx`）**：[`config/mcp.npm.windows.example.json`](./config/mcp.npm.windows.example.json)  
    - **macOS / Linux**：[`config/mcp.npm.example.json`](./config/mcp.npm.example.json)  
    - **本仓库开发**：[`.cursor/mcp.json.example`](./.cursor/mcp.json.example)（`node` + `packages/at-mcp/bin/run.mjs`）
 2. 默认 `@latest` 跟踪最新版；生产环境可钉版本如 `@aitama/mcp@0.0.1`。
-3. 在 Cursor 设置里启用 MCP 服务器 **aima-at**；Agent 里应能看到 `at_status`、`at_mission_start` 等工具。
+3. 在 Host 中启用 MCP 服务器 **aima-at**；上层 Agent 应能看到 `at_status`、`at_mission_start` 等工具。
 
 **仅本机单机（不配 Hub）**：`env` 可留空或删掉；需要组网时再调 `at_join_network`。
 
@@ -79,7 +79,7 @@ npm run build
 "AIMA_HUB_AUTO_PUBLISH": "true"
 ```
 
-数据与密钥默认写在 **Cursor 启动 MCP 时的当前工作目录** 下 `.aima/`。若希望固定到某个项目目录，可在 `mcp.json` 为该 server 增加 `"cwd": "D:/path/to/your/project"`（路径按本机修改）。
+数据与密钥默认写在 **MCP 进程启动时的工作目录** 下 `.aima/`。若希望固定到某个项目目录，可在该 server 配置中增加 `"cwd": "D:/path/to/your/project"`（字段名因 Host 而异，Cursor 使用 `mcp.json` 的 `cwd`）。
 
 也可全局安装后使用：`npm i -g @aitama/mcp`，配置 `"command": "node"`、`"args": ["<npm 全局目录>/node_modules/@aitama/mcp/bin/run.mjs"]`（Windows 上裸 `at-mcp` / `npx` 在部分 Host 下会 ENOENT）。
 
@@ -87,12 +87,16 @@ npm run build
 
 数据目录：项目下 `.aima/`（已 gitignore，含 SQLite 与 libp2p 密钥）。
 
+**可视化配置（MCP Apps）**：调用 `at_config_open` 打开配置页（状态条、成员/Worker 预设、组网与 **at-worker** 参数、占槽工单一览）。保存写入 `.aima/runtime-config.json`。无 MCP Apps 的宿主用 `at_config_get` / `at_config_save` 或 `mcp.json` env。
+
 ### Agent 典型流程
 
 **单机（M0）**
 
 1. `at_mission_start` → `at_mission_apply_plan` → `at_mission_dispatch`  
 2. `at_work_order_next` → 实现 → `at_work_order_complete` → `at_mission_integrate_done`  
+
+**成员无人值守（P1）**：另起 [`at-worker`](./docs/AT-WORKER.md)（`acceptWorkOrders: auto` + 可选 `AIMA_WORKER_EXEC`）；计划里可用 `priority` 控制顺序，卡住时用 `at_work_order_cancel`。
 
 **局域网小队（M1/M2）**
 
@@ -108,10 +112,12 @@ npm run build
 
 1. 服务器或本机：`npm run dev:stack`（或分别 `dev:hub` / `dev:relay`）  
 2. Relay 日志里确认已向 Hub 注册；公网部署时设置 `AIMA_RELAY_ADVERTISE_HOST` 与 `AIMA_PUBLIC_HOST`（各 MCP 节点）  
-3. Cursor MCP 环境变量：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK=true`；可选 `AIMA_HUB_TOKEN` 与 Hub 一致  
+3. MCP server 环境变量（在宿主配置 `env` 中）：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK=true`；可选 `AIMA_HUB_TOKEN` 与 Hub 一致  
 4. 启动 MCP 后 `at_hub_ping`、`at_list_peers`；互联网派发需 `enableInternet: true`  
 
-详见 [HUB-SERVER.md](./docs/HUB-SERVER.md)。
+详见 [HUB-SERVER.md](./docs/HUB-SERVER.md)。**一键起 Hub**： [HUB-DEPLOY.md](./docs/HUB-DEPLOY.md)。
+
+成员侧请复制 Agent 规则：[MEMBER-AGENT.md](./docs/MEMBER-AGENT.md)。
 
 ## 路线图
 

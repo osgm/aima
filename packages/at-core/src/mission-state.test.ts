@@ -16,6 +16,7 @@ function wo(
     deps: partial.deps ?? [],
     requiredTags: [],
     estTokens: null,
+    priority: partial.priority ?? 0,
     status: partial.status,
     resultSummary: null,
     branch: null,
