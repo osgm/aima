@@ -4,19 +4,19 @@
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-20
+
 ### Added
 
-- 工单 `priority`、`at_work_order_cancel`、P2P `work_order_cancel`；`at_status.capacitySlots`。
-- 无人值守 `at-worker` CLI（[AT-WORKER.md](docs/AT-WORKER.md)）。
-- 可视化配置页 v0.3：状态条、分页、成员/Worker 预设、占槽工单表、Worker 字段持久化到 `runtime-config.json`。
-- 增量 `apply_plan`（新增工单 + 补丁 `planned`）；`mcp-tool-errors` `[code]` 映射。
-- `connectToPeerListen`、libp2p 双节点 E2E（`npm run test:e2e:p2p`）；`@aitama/executor` `runWorkerExecCommand`。
-- 成员 bootstrap、Hub 部署文档、Agent 规则安装脚本。
+- `@aitama/core` **0.0.6**：工单 `priority`、`cancelWorkOrder`、增量 `apply_plan`、`AimaError` 扩展。
+- `@aitama/network` **0.0.5**：`work_order_cancel` 线协议、`connectToPeerListen`。
+- `@aitama/mcp` **0.0.7**：`at_work_order_cancel` / `at_work_order_active`、`at_member_bootstrap`、MCP Apps 配置页 v0.3、`at-worker`。
+- 无人值守 Worker（[AT-WORKER.md](docs/AT-WORKER.md)）、成员 Agent 规则（[MEMBER-AGENT.md](docs/MEMBER-AGENT.md)）、Hub 部署（[HUB-DEPLOY.md](docs/HUB-DEPLOY.md)）。
+- libp2p 双节点 E2E：`npm run test:e2e:p2p`；`@aitama/executor` `runWorkerExecCommand`。
 
 ### Fixed
 
 - Lead 侧 `applyRemoteResult` 可从 `offered`/`accepted` 落终态（P2P 回传）。
-- MCP Apps 可视化配置：`at_config_open` / `at_config_get` / `at_config_save`，页面资源 `ui://aima-at/config.html`。
 
 ## [0.0.5] - 2026-12-20
 

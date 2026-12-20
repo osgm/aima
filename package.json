@@ -41,6 +41,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@aitama/mcp": "^0.0.5"
+    "@aitama/mcp": "^0.0.7"
   }
 }
