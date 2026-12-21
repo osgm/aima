@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.0.13] - 2026-12-21
+
+### Added
+
+- `@aitama/network` **0.0.9**：`AIMA_GOSSIP=1` 时 libp2p **GossipSub**（`aima/capability/v1`、`aima/mission/summary/v1`）。
+- [CURSOR-EXECUTOR.md](./docs/CURSOR-EXECUTOR.md)、`worker.cursor.example.env`；[ERROR-CODES.md](./docs/ERROR-CODES.md)。
+
+### Changed
+
+- Mission P2P fanout：Gossip 开启时经 pubsub 发布摘要，否则仍为 connected 单播。
+
 ## [0.0.12] - 2026-12-21
 
 ### Added

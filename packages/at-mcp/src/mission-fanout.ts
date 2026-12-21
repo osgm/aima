@@ -31,5 +31,10 @@ export async function fanoutMissionSummaryFromSnapshot(
   snapshot: HubMissionSnapshot,
 ): Promise<{ sent: number; failed: number } | null> {
   if (!network.isRunning() || !missionFanoutEnabled()) return null;
-  return network.fanoutMissionSummary(hubSnapshotToSummary(snapshot));
+  const summary = hubSnapshotToSummary(snapshot);
+  if (network.isGossipSubActive()) {
+    await network.publishGossipMissionSummary(summary);
+    return { sent: 1, failed: 0 };
+  }
+  return network.fanoutMissionSummary(summary);
 }

@@ -24,7 +24,7 @@ export type HostExecutorAdapter = {
 
 | Host | 适配方式 | 阶段 |
 |------|----------|------|
-| Cursor | Rules + MCP 工具（当前） | ✅ |
+| Cursor | Rules + MCP；Worker 见 [CURSOR-EXECUTOR.md](./CURSOR-EXECUTOR.md) | ✅ |
 | Claude Desktop | MCP + 用户确认 | H2.6 |
 | Cline / Continue | MCP stdio | H2.6 |
 | 自研编排器 | `@aitama/mcp` + `@aitama/seed` | H2.6 |
@@ -36,5 +36,7 @@ export type HostExecutorAdapter = {
 
 ## 参考
 
-- [AT-WORKER.md](./AT-WORKER.md)  
+- [AT-WORKER.md](./AT-WORKER.md)
+- [CURSOR-EXECUTOR.md](./CURSOR-EXECUTOR.md)
+- [ERROR-CODES.md](./ERROR-CODES.md)
 - `packages/at-executor/src/run-exec.ts`

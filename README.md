@@ -144,6 +144,8 @@ MCP `env` 示例：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK=true`、`AIMA_PUBLIC
 | 能力与规划 | [PRODUCT-ROADMAP.md](./docs/PRODUCT-ROADMAP.md) |
 | Agent 规则 | [MEMBER-AGENT.md](./docs/MEMBER-AGENT.md) |
 | MCP 工具参数 | [MCP-TOOLS.md](./docs/MCP-TOOLS.md) |
+| Cursor 无人值守 | [CURSOR-EXECUTOR.md](./docs/CURSOR-EXECUTOR.md) |
+| 错误码 | [ERROR-CODES.md](./docs/ERROR-CODES.md) |
 | 流程图 | [FLOWS.md](./docs/FLOWS.md) |
 | 架构 | [ARCHITECTURE.md](./docs/ARCHITECTURE.md) |
 | 产品 / 协议 | [DESIGN.md](./docs/DESIGN.md) |

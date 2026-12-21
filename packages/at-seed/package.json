@@ -29,7 +29,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aitama/network": "0.0.8"
+    "@aitama/network": "0.0.9"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

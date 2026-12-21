@@ -17,7 +17,7 @@
 | 握手 / 记录空间 | ~85% | 本地 Git 记录仓 |
 | Hub H1–H2 | ~82% | H2：Team/WSS/Seed/签名；见 [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) |
 | 成员体验 | ~90% | 规则模板、bootstrap、配置页 v0.3、at-worker |
-| GossipSub / 子协议 | 骨架 | `AIMA_GOSSIP=1` 占位；单播仍默认 |
+| GossipSub / 子协议 | ~75% | `AIMA_GOSSIP=1` 启用 pubsub；默认仍单播 fanout |
 | 应用层签名 | H2 | Ed25519 Hub `X-AT-*`；P2P 仍 Noise |
 | 测试 | ~88% | 单测 + 双库 E2E + P2P E2E（mDNS + 直拨回退、`AIMA_SKIP_P2P_E2E`） |
 | 发布 | ✅ | npm `@aitama/core@0.0.9` / `network@0.0.7` / `mcp@0.0.11`（以 registry 为准） |
@@ -40,12 +40,13 @@
 
 | 项 | 说明 |
 |----|------|
-| GossipSub 实装、IPFS 节点 | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.8 |
+| GossipSub 多机压测 / mesh 调参 | H2.4 后续 |
+| IPFS 全节点 | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.8 |
 | P2P 仅登记不拉取 peer 产物 | 当前 Hub 镜像路径已闭环；纯 P2P 大文件仍后置 |
 | Jira Webhook、Hub Redis 扩展 | H2 后期 |
 | Executor 各 Host SDK 二进制 | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) |
 | MCP Registry 正式上架 | 清单见 `registry/mcp-server.json` |
-| 公开 `AimaError` 错误码表 | MCP 已 `[code]`，文档枚举待生成 |
+| 公开 `AimaError` 错误码表 | [ERROR-CODES.md](./ERROR-CODES.md)（与代码同步待自动化） |
 | 英文 README / USER-GUIDE | [OSS-STANDARD.md](./OSS-STANDARD.md) §1 |
 
 ---

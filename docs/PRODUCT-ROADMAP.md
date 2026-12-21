@@ -37,8 +37,8 @@
 
 | 项 | 状态 | 预期价值 |
 |----|------|----------|
-| **GossipSub 实装** | 占位（`AIMA_GOSSIP=1`） | 多播 Mission 摘要；当前以 P2P 单播 + fanout 为主 |
-| **Executor 各 Host SDK** | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) 草案 | 少写 `AIMA_WORKER_EXEC` 胶水，直连厂商 API |
+| **GossipSub 调优** | 已实装，需多机验收 | mesh 参数、与 Hub/WSS 并存策略 |
+| **Executor 其它 Host SDK** | Claude/Cline 待补 | Cursor 见 [CURSOR-EXECUTOR.md](./CURSOR-EXECUTOR.md) |
 | **MCP Registry 正式上架** | `registry/mcp-server.json` 清单 | 宿主商店一键发现 **aima-at** |
 | **统一错误码枚举** | 已有 `[code]` 前缀，未生成公开列表 | 宿主/SDK 可程序化分支 |
 

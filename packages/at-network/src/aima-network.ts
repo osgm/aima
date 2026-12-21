@@ -35,6 +35,13 @@ import {
 } from "./net-reach.js";
 import { putHubPresence } from "./hub-client.js";
 import { resolveAdvertisedLibp2pAddrs } from "./advertise.js";
+import { gossipEnabledFromEnv } from "./gossip-env.js";
+import {
+  createGossipsubService,
+  gossipPublish,
+  setupGossipSubscriptions,
+} from "./gossip-sub-runtime.js";
+import { AIMA_GOSSIP_TOPICS } from "./gossip-topics.js";
 
 export type MessageHandler = (msg: AimaWireMessage, fromPeerId: string) => void;
 
@@ -51,6 +58,8 @@ export class AimaNetwork {
   private presenceProvider: (() => PresencePayload) | null = null;
   private capabilityProvider: (() => CapabilityPayload) | null = null;
   private gossipTimer: ReturnType<typeof setInterval> | null = null;
+  private gossipTeardown: (() => Promise<void>) | null = null;
+  private gossipSubEnabled = false;
   private hubTimer: ReturnType<typeof setInterval> | null = null;
   private hubUrl: string | undefined;
   private onPeerConnectHandler: ((peerId: string) => void | Promise<void>) | null =
@@ -129,6 +138,7 @@ export class AimaNetwork {
     const enableMdns = options?.enableMdns ?? true;
     this.hubUrl = options?.hubUrl?.trim() || undefined;
     const useHub = Boolean(this.hubUrl);
+    this.gossipSubEnabled = gossipEnabledFromEnv();
 
     const libp2p = await createLibp2p({
       privateKey,
@@ -139,6 +149,7 @@ export class AimaNetwork {
       peerDiscovery: enableMdns ? [mdns()] : [],
       services: {
         identify: identify(),
+        ...(this.gossipSubEnabled ? { pubsub: createGossipsubService() } : {}),
         ...(useHub
           ? {
               autoNAT: autoNAT(),
@@ -188,6 +199,15 @@ export class AimaNetwork {
     const peerIdStr = libp2p.peerId.toString();
     this.ctx.missions.bindNetworkPeerId(peerIdStr);
 
+    if (this.gossipSubEnabled) {
+      this.gossipTeardown = await setupGossipSubscriptions(
+        libp2p,
+        (msg, fromPeerId) => {
+          void this.handleGossipWireMessage(msg, fromPeerId);
+        },
+      );
+    }
+
     this.gossipTimer = setInterval(() => {
       void this.gossipCapabilities().catch(() => {});
     }, 25_000);
@@ -219,9 +239,63 @@ export class AimaNetwork {
       clearInterval(this.gossipTimer);
       this.gossipTimer = null;
     }
+    await this.stopGossipSub();
     if (!this.libp2p) return;
     await this.libp2p.stop();
     this.libp2p = null;
+    this.gossipSubEnabled = false;
+  }
+
+  isGossipSubActive(): boolean {
+    return Boolean(
+      this.gossipSubEnabled && this.libp2p?.services.pubsub,
+    );
+  }
+
+  async stopGossipSub(): Promise<void> {
+    if (this.gossipTeardown) {
+      await this.gossipTeardown().catch(() => {});
+      this.gossipTeardown = null;
+    }
+  }
+
+  async publishGossipCapability(): Promise<void> {
+    if (!this.libp2p || !this.capabilityProvider || !this.isGossipSubActive()) {
+      return;
+    }
+    const msg: AimaWireMessage = {
+      type: "capability",
+      payload: this.capabilityProvider(),
+    };
+    await gossipPublish(this.libp2p, AIMA_GOSSIP_TOPICS.CAPABILITY, msg);
+  }
+
+  async publishGossipMissionSummary(
+    payload: MissionSummaryPayload,
+  ): Promise<void> {
+    if (!this.libp2p || !this.isGossipSubActive()) {
+      throw new Error("GossipSub not active");
+    }
+    const msg: AimaWireMessage = { type: "mission_summary", payload };
+    await gossipPublish(this.libp2p, AIMA_GOSSIP_TOPICS.MISSION_SUMMARY, msg);
+  }
+
+  private handleGossipWireMessage(
+    msg: AimaWireMessage,
+    fromPeerId: string,
+  ): void {
+    if (msg.type === "capability") {
+      this.mergePeer(fromPeerId, {
+        peerId: msg.payload.peerId,
+        maxConcurrent: msg.payload.maxConcurrent,
+        activeCount: msg.payload.activeCount,
+        tokenRemaining: msg.payload.tokenRemaining,
+        acceptWorkOrders: msg.payload.acceptWorkOrders,
+        online: true,
+        lastSeen: new Date().toISOString(),
+      });
+    }
+    this.handler?.(msg, fromPeerId);
   }
 
   /** 向已连接 peer 广播 Mission 摘要（Hub 发布后的 P2P 加速） */
@@ -390,6 +464,10 @@ export class AimaNetwork {
 
   async gossipCapabilities(): Promise<void> {
     if (!this.libp2p || !this.capabilityProvider) return;
+    if (this.isGossipSubActive()) {
+      await this.publishGossipCapability();
+      return;
+    }
     const peers = this.listPeers();
     for (const p of peers) {
       if (!p.online) continue;
