@@ -55,6 +55,18 @@ Lead：`at_hub_team_create` → `at_mission_start` 时在快照中带 `teamId`�
 - 本地解析 GitHub Issue Webhook JSON 并 `startMission`（可选 HMAC 验签）。
 - 或从 Hub `GET /v1/integrations/inbox` 批量开 Mission（Worker 设 `AIMA_INTEGRATION_INBOX_POLL=1` 轮询）。
 
+### `at_seed_publish_artifact` / `at_seed_locate` / `at_seed_fetch`
+
+Hub 工单大产物（H2.3）：`sha256:` CID 登记 + 可选 Hub blob 镜像。
+
+| 工具 | 参数要点 |
+|------|----------|
+| `at_seed_publish_artifact` | `filePath`；可选 `hubUrl`、`missionId`、`workOrderId`、`mirrorPolicy`（`hub_mirror` / `p2p_only`） |
+| `at_seed_locate` | `cid`；返回 `record`、`hubHasBlob` |
+| `at_seed_fetch` | `cid`；Hub 已镜像时返回 `base64` + `locate` |
+
+需 `AIMA_HUB_URL` 或参数 `hubUrl`。
+
 ### `at_hub_wss_watch` / `at_hub_wss_stop` / `at_hub_wss_status`
 
 管理 Hub WebSocket 信令订阅。

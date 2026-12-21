@@ -170,6 +170,53 @@ describe("aima hub", () => {
     });
   });
 
+  it("registers seed, locate, and blob roundtrip", async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "aima-hub-seed-"));
+    const store = new HubStore({ dataDir });
+    const server = createHubServer(store);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    const base = `http://127.0.0.1:${addr.port}`;
+    const cid = "sha256:deadbeef";
+    const reg = await fetch(`${base}/v1/seeds`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cid,
+        size: 4,
+        peerId: "peer-test",
+        kind: "artifact",
+      }),
+    });
+    assert.equal(reg.status, 200);
+    const locate = await fetch(
+      `${base}/v1/seeds/${encodeURIComponent(cid)}/locate`,
+    );
+    assert.equal(locate.status, 200);
+    const locBody = (await locate.json()) as {
+      record: { cid: string } | null;
+      hubHasBlob: boolean;
+    };
+    assert.equal(locBody.record?.cid, cid);
+    assert.equal(locBody.hubHasBlob, false);
+    const put = await fetch(`${base}/v1/blobs/${encodeURIComponent(cid)}`, {
+      method: "PUT",
+      body: "blob",
+    });
+    assert.equal(put.status, 200);
+    const locate2 = await fetch(
+      `${base}/v1/seeds/${encodeURIComponent(cid)}/locate`,
+    );
+    const loc2 = (await locate2.json()) as { hubHasBlob: boolean };
+    assert.equal(loc2.hubHasBlob, true);
+    const get = await fetch(`${base}/v1/blobs/${encodeURIComponent(cid)}`);
+    assert.equal(await get.text(), "blob");
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
   it("enqueues github webhook to integration inbox", async () => {
     const store = new HubStore();
     const server = createHubServer(store);

@@ -49,7 +49,7 @@ jobs:
       - name: Pack dry-run
         run: npm run aima:pack:dry-run
 
-      - name: Publish @aitama/core, @aitama/network, @aitama/mcp
+      - name: Publish @aitama/core, @aitama/network, @aitama/seed, @aitama/mcp
         if: ${{ github.event_name == 'push' || inputs.dry_run == 'false' }}
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -57,4 +57,5 @@ jobs:
           set -euo pipefail
           npm publish -w @aitama/core --access public --provenance
           npm publish -w @aitama/network --access public --provenance
+          npm publish -w @aitama/seed --access public --provenance
           npm publish -w @aitama/mcp --access public --provenance

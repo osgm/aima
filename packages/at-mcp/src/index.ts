@@ -73,6 +73,12 @@ import {
   ingestGithubWebhookBody,
   pullIntegrationsAndStart,
 } from "./integration-bridge.js";
+import {
+  fetchSeedFromHub,
+  locateSeedOnHub,
+  publishSeedFromFile,
+  resolveHubUrl,
+} from "./seed-bridge.js";
 
 const workOrderInputSchema = z.object({
   workOrderId: z.string().optional(),
@@ -347,6 +353,59 @@ async function main(): Promise<void> {
     { hubUrl: z.string().url().optional() },
     async ({ hubUrl }) =>
       jsonText(await pullIntegrationsAndStart(ctx, network, hubUrl)),
+  );
+
+  server.tool(
+    "at_seed_publish_artifact",
+    "登记工单产物 CID 并可选镜像到 Hub blob 仓",
+    {
+      filePath: z.string().describe("本机文件绝对或相对路径"),
+      hubUrl: z.string().url().optional(),
+      missionId: z.string().optional(),
+      workOrderId: z.string().optional(),
+      mirrorPolicy: z.enum(["hub_mirror", "p2p_only"]).optional(),
+    },
+    async ({ filePath, hubUrl, missionId, workOrderId, mirrorPolicy }) => {
+      const url = resolveHubUrl(hubUrl, network?.getHubUrl());
+      const node = ctx.missions.getOrCreateNodeProfile();
+      ctx.missions.bindNetworkPeerId(node.peerId, node.displayName);
+      return jsonText(
+        await publishSeedFromFile({
+          hubUrl: url,
+          peerId: node.peerId,
+          filePath,
+          missionId,
+          workOrderId,
+          mirrorPolicy: mirrorPolicy ?? "hub_mirror",
+        }),
+      );
+    },
+  );
+
+  server.tool(
+    "at_seed_locate",
+    "Hub 上查询产物 CID 的种子登记与是否已缓存 blob",
+    {
+      cid: z.string(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ cid, hubUrl }) => {
+      const url = resolveHubUrl(hubUrl, network?.getHubUrl());
+      return jsonText(await locateSeedOnHub(url, cid));
+    },
+  );
+
+  server.tool(
+    "at_seed_fetch",
+    "从 Hub 拉取已镜像的产物（返回 base64）",
+    {
+      cid: z.string(),
+      hubUrl: z.string().url().optional(),
+    },
+    async ({ cid, hubUrl }) => {
+      const url = resolveHubUrl(hubUrl, network?.getHubUrl());
+      return jsonText(await fetchSeedFromHub(url, cid));
+    },
   );
 
   server.tool(

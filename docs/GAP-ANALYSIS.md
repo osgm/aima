@@ -41,7 +41,7 @@
 | 项 | 说明 |
 |----|------|
 | GossipSub 实装、IPFS 节点 | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.8 |
-| H2.3 Seed blob 闭环验收 | Hub `PUT/GET` + 客户端 locate |
+| P2P 仅登记不拉取 peer 产物 | 当前 Hub 镜像路径已闭环；纯 P2P 大文件仍后置 |
 | Jira Webhook、Hub Redis 扩展 | H2 后期 |
 | Executor 各 Host SDK 二进制 | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) |
 | MCP Registry 正式上架 | 清单见 `registry/mcp-server.json` |

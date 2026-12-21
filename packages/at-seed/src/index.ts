@@ -1,5 +1,11 @@
 import crypto from "node:crypto";
-import { putHubBlob, registerHubSeed } from "@aitama/network";
+import {
+  getHubBlob,
+  locateHubSeed,
+  putHubBlob,
+  registerHubSeed,
+  type HubSeedLocateResult,
+} from "@aitama/network";
 
 export type SeedMirrorPolicy = "p2p_only" | "hub_mirror";
 
@@ -33,4 +39,22 @@ export async function publishWorkOrderArtifact(options: {
     mirrored = true;
   }
   return { cid, mirrored };
+}
+
+/** 从 Hub 定位并拉取已镜像的工单产物（H2.3 闭环）。 */
+export async function fetchWorkOrderArtifact(options: {
+  hubUrl: string;
+  cid: string;
+}): Promise<{
+  data: Buffer;
+  locate: HubSeedLocateResult;
+}> {
+  const locate = await locateHubSeed(options.hubUrl, options.cid);
+  if (!locate.hubHasBlob) {
+    throw new Error(
+      `[blob_not_on_hub] no mirrored blob for cid ${options.cid}`,
+    );
+  }
+  const data = await getHubBlob(options.hubUrl, options.cid);
+  return { data, locate };
 }

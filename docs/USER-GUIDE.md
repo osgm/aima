@@ -2,7 +2,7 @@
 
 > 面向**安装、配置与日常使用**的说明。协议与实现细节见 [DESIGN.md](./DESIGN.md)、[MCP-TOOLS.md](./MCP-TOOLS.md)。
 
-**当前推荐包版本**：npm [`@aitama/mcp`](https://www.npmjs.com/package/@aitama/mcp)（MCP 服务名 **`aima-at`**）。安装示例默认 `@latest`；生产可钉版本如 `@aitama/mcp@0.0.11`。
+**当前推荐包版本**：npm [`@aitama/mcp`](https://www.npmjs.com/package/@aitama/mcp)（MCP 服务名 **`aima-at`**）。安装示例默认 `@latest`；生产可钉版本如 `@aitama/mcp@0.0.12`。
 
 ---
 
@@ -24,7 +24,8 @@
 14. [记录空间与 Git 同步](#14-记录空间与-git-同步)
 15. [GitHub 与集成收件箱](#15-github-与集成收件箱)
 16. [MCP 资源与其它宿主](#16-mcp-资源与其它宿主)
-17. [后续能力与路线图](#17-后续能力与路线图)
+17. [工单产物与 Hub Seed](#17-工单产物与-hub-seed)
+18. [后续能力与路线图](#18-后续能力与路线图)
 
 ---
 
@@ -537,13 +538,24 @@ at_mission_sync_record_space({ "missionId": "…" })
 
 ---
 
-## 17. 后续能力与路线图
+## 17. 工单产物与 Hub Seed
+
+跨网或大文件不宜走 P2P 正文时，可把产物登记为 **`sha256:` CID** 并镜像到 Hub：
+
+1. 成员：`at_seed_publish_artifact({ filePath, missionId, workOrderId })`  
+2. 在 `at_work_order_complete` 的 `summary` 或 `recordSpaceRef` 中写上返回的 **cid**  
+3. Lead：`at_seed_locate({ cid })` → `at_seed_fetch({ cid })` 得到 **base64** 内容  
+
+`mirrorPolicy: p2p_only` 时仅 `POST /v1/seeds` 登记，不上传 blob。详见 [MCP-TOOLS.md](./MCP-TOOLS.md)。
+
+---
+
+## 18. 后续能力与路线图
 
 当前版本**不承诺**但已在设计或骨架中的能力包括：
 
 | 方向 | 说明 |
 |------|------|
-| **Seed / Hub 大文件** | 工单产物 CID + Hub blob 定位（H2.3） |
 | **Gossip 多播** | `AIMA_GOSSIP=1` 实验；默认仍为单播 + `mission_summary` fanout |
 | **各 Host Executor SDK** | 替代手写 `AIMA_WORKER_EXEC` |
 | **Jira 等集成** | 与 GitHub 收件箱同模式 |

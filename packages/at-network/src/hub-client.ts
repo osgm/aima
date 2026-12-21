@@ -271,3 +271,46 @@ export async function putHubBlob(
     throw new Error(`hub blob put: ${res.status} ${await res.text()}`);
   }
 }
+
+export type HubSeedLocateResult = {
+  record: {
+    cid: string;
+    size: number;
+    seeders: Array<{
+      peerId: string;
+      until?: string;
+      source?: string;
+    }>;
+    missionId?: string;
+    workOrderId?: string;
+    kind?: string;
+    updatedAt?: string;
+  } | null;
+  hubHasBlob: boolean;
+};
+
+export async function locateHubSeed(
+  hubUrl: string,
+  cid: string,
+): Promise<HubSeedLocateResult> {
+  const path = `/v1/seeds/${encodeURIComponent(cid.trim())}/locate`;
+  const res = await hubFetch(hubUrl, path, {
+    headers: hubHeaders("GET", path, ""),
+  });
+  if (!res.ok) {
+    throw new Error(`hub seed locate: ${res.status} ${await res.text()}`);
+  }
+  return (await res.json()) as HubSeedLocateResult;
+}
+
+export async function getHubBlob(hubUrl: string, cid: string): Promise<Buffer> {
+  const path = `/v1/blobs/${encodeURIComponent(cid.trim())}`;
+  const res = await hubFetch(hubUrl, path, {
+    headers: hubAuthHeaders("GET", path, ""),
+  });
+  if (!res.ok) {
+    throw new Error(`hub blob get: ${res.status} ${await res.text()}`);
+  }
+  const ab = await res.arrayBuffer();
+  return Buffer.from(ab);
+}

@@ -29,6 +29,7 @@
 | **Git 记录仓** | `recordSpaceGitRemote` + `at_mission_sync_record_space` | [USER-GUIDE §14](./USER-GUIDE.md#14-记录空间与-git-同步) |
 | **GitHub → Mission** | Webhook / Hub 收件箱 + `at_integration_*` | [USER-GUIDE §15](./USER-GUIDE.md#15-github-与集成收件箱) |
 | **签名校验** | Hub `AIMA_HUB_REQUIRE_SIG` + `at-identity.json` | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) |
+| **Hub Seed / 大产物** | `at_seed_*`、`@aitama/seed` | [USER-GUIDE §17](./USER-GUIDE.md#17-工单产物与-hub-seed) |
 
 ---
 
@@ -36,7 +37,6 @@
 
 | 项 | 状态 | 预期价值 |
 |----|------|----------|
-| **H2.3 Seed + Hub blob** | 🚧 | 大产物按 CID 在 Hub 定位，减轻 P2P 传大包 |
 | **GossipSub 实装** | 占位（`AIMA_GOSSIP=1`） | 多播 Mission 摘要；当前以 P2P 单播 + fanout 为主 |
 | **Executor 各 Host SDK** | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) 草案 | 少写 `AIMA_WORKER_EXEC` 胶水，直连厂商 API |
 | **MCP Registry 正式上架** | `registry/mcp-server.json` 清单 | 宿主商店一键发现 **aima-at** |

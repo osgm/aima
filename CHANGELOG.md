@@ -4,9 +4,14 @@
 
 ## [Unreleased]
 
-### Changed
+## [0.0.12] - 2026-12-21
 
-- 安装示例默认改为 `@aitama/mcp@latest`（全局安装与 npx），不再引导钉死某一发布版本。
+### Added
+
+- 产品文档：`USER-GUIDE`、`HOST-SETUP`、`PRODUCT-ROADMAP`、`RELEASE-CHECKLIST`；README 面向发布重构。
+- `@aitama/network`：**0.0.8** — `locateHubSeed` / `getHubBlob` Hub 客户端。
+- `@aitama/seed`：**0.0.2**（npm 首发）— `fetchWorkOrderArtifact`；与 Hub blob 闭环。
+- `@aitama/mcp`：**0.0.12** — `at_seed_publish_artifact` / `at_seed_locate` / `at_seed_fetch`。
 
 ## [0.0.11] - 2026-12-20
 

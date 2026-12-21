@@ -17,7 +17,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@aitama/core && npm run build --workspace=@aitama/network && npm run build --workspace=@aitama/mcp && npm run build --workspace=@aitama/hub && npm run build --workspace=@aitama/relay && npm run build --workspace=@aitama/seed",
+    "build": "npm run build --workspace=@aitama/core && npm run build --workspace=@aitama/network && npm run build --workspace=@aitama/seed && npm run build --workspace=@aitama/mcp && npm run build --workspace=@aitama/hub && npm run build --workspace=@aitama/relay",
     "dev:mcp": "npm run build && node packages/at-mcp/dist/index.js",
     "dev:worker": "npm run build --workspace=@aitama/mcp && node packages/at-mcp/bin/worker.mjs",
     "setup:agent-rules": "node scripts/install-agent-rules.mjs",
@@ -41,6 +41,6 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@aitama/mcp": "^0.0.11"
+    "@aitama/mcp": "^0.0.12"
   }
 }

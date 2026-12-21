@@ -1,7 +1,19 @@
 {
   "name": "@aitama/seed",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "license": "GPL-2.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osgm/aima.git",
+    "directory": "packages/at-seed"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "dist"
+  ],
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -13,10 +25,11 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@aitama/network": "0.0.7"
+    "@aitama/network": "0.0.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

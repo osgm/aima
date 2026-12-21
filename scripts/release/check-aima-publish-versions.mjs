@@ -11,6 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 const PUBLISH_PACKAGES = [
   "packages/at-core/package.json",
   "packages/at-network/package.json",
+  "packages/at-seed/package.json",
   "packages/at-mcp/package.json",
 ];
 
@@ -41,6 +42,7 @@ function assertPublishable(rel, pkg) {
 
 const core = readPackageJson("packages/at-core/package.json");
 const network = readPackageJson("packages/at-network/package.json");
+const seed = readPackageJson("packages/at-seed/package.json");
 const mcp = readPackageJson("packages/at-mcp/package.json");
 
 for (const rel of PUBLISH_PACKAGES) {
@@ -59,13 +61,25 @@ if (mcp.dependencies["@aitama/core"] !== core.version) {
   );
   process.exit(1);
 }
+if (seed.dependencies["@aitama/network"] !== network.version) {
+  console.error(
+    `[aima-publish] seed expects @aitama/network@${seed.dependencies["@aitama/network"]}, network is ${network.version}`,
+  );
+  process.exit(1);
+}
 if (mcp.dependencies["@aitama/network"] !== network.version) {
   console.error(
     `[aima-publish] mcp expects @aitama/network@${mcp.dependencies["@aitama/network"]}, network is ${network.version}`,
   );
   process.exit(1);
 }
+if (mcp.dependencies["@aitama/seed"] !== seed.version) {
+  console.error(
+    `[aima-publish] mcp expects @aitama/seed@${mcp.dependencies["@aitama/seed"]}, seed is ${seed.version}`,
+  );
+  process.exit(1);
+}
 
 console.log(
-  `[aima-publish] ok — core@${core.version} network@${network.version} mcp@${mcp.version}`,
+  `[aima-publish] ok — core@${core.version} network@${network.version} seed@${seed.version} mcp@${mcp.version}`,
 );
