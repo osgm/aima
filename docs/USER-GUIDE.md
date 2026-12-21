@@ -506,8 +506,11 @@ at_mission_sync_record_space({ "missionId": "…" })
 
 ### Hub 集成收件箱（推荐跨机）
 
-1. 按 [HUB-SERVER.md](./HUB-SERVER.md) 配置 GitHub Webhook 指向 Hub。
-2. Lead 或 Worker 周期性调用 **`at_integration_inbox_pull`**，或 Worker 设 **`AIMA_INTEGRATION_INBOX_POLL=1`** 自动拉取 `GET /v1/integrations/inbox` 并 `startMission`。
+1. 按 [HUB-SERVER.md](./HUB-SERVER.md) 配置 Webhook：
+   - **GitHub** → `POST /v1/webhooks/github`（`AIMA_GITHUB_WEBHOOK_SECRET`）
+   - **GitLab** → `POST /v1/webhooks/gitlab`（`AIMA_GITLAB_WEBHOOK_SECRET` + 请求头 `X-Gitlab-Token`）
+2. 本机调试：`at_integration_github_start` / **`at_integration_gitlab_start`**（传原始 JSON）。
+3. Lead 或 Worker 周期性调用 **`at_integration_inbox_pull`**，或 Worker 设 **`AIMA_INTEGRATION_INBOX_POLL=1`** 自动拉取 `GET /v1/integrations/inbox` 并 `startMission`。
 
 与手工 `at_mission_start` 一样，仍需 **`apply_plan` → 派发** 才会产生可执行工单。
 

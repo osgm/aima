@@ -31,7 +31,7 @@
     "test": "npm run build && node --test dist/advertise.test.js"
   },
   "dependencies": {
-    "@aitama/core": "0.0.9",
+    "@aitama/core": "0.0.10",
     "@libp2p/autonat": "^3.0.35",
     "@libp2p/circuit-relay-v2": "^4.2.20",
     "@libp2p/crypto": "^5.2.1",

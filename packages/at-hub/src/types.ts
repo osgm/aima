@@ -100,7 +100,7 @@ export type HubSeedRecord = {
 
 export type IntegrationInboxItem = {
   id: string;
-  source: "github";
+  source: "github" | "gitlab";
   receivedAt: string;
   suggestedMission?: {
     intent: string;

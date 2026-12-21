@@ -1,7 +1,9 @@
 import type { AimaContext } from "@aitama/core";
 import {
   parseGithubWebhook,
+  parseGitlabWebhook,
   verifyGithubSignature,
+  verifyGitlabToken,
   type GitHubWebhookResult,
 } from "@aitama/core";
 import type { AimaNetwork } from "@aitama/network";
@@ -17,9 +19,14 @@ import { startHubWssWatch } from "./hub-wss-manager.js";
 import { fanoutMissionSummaryFromSnapshot } from "./mission-fanout.js";
 import { loadRuntimeConfig } from "./runtime-config.js";
 
-export function startMissionFromGithubSuggestion(
+type IntegrationMissionSuggestion = Extract<
+  GitHubWebhookResult,
+  { handled: true }
+>["suggestedMission"];
+
+export function startMissionFromIntegrationSuggestion(
   ctx: AimaContext,
-  suggestion: Extract<GitHubWebhookResult, { handled: true }>["suggestedMission"],
+  suggestion: IntegrationMissionSuggestion,
   options?: {
     teamId?: string | null;
     hubTeamId?: string | null;
@@ -62,10 +69,14 @@ export async function ingestGithubWebhookBody(
   if (!parsed.handled) {
     return { started: false, reason: parsed.reason };
   }
-  const mission = startMissionFromGithubSuggestion(ctx, parsed.suggestedMission, {
-    teamId: options?.teamId,
-    hubTeamId: options?.hubTeamId,
-  });
+  const mission = startMissionFromIntegrationSuggestion(
+    ctx,
+    parsed.suggestedMission,
+    {
+      teamId: options?.teamId,
+      hubTeamId: options?.hubTeamId,
+    },
+  );
   let published = false;
   if (options?.publishHub !== false) {
     const pub = await publishMissionToHub(ctx, mission.id, network);
@@ -89,6 +100,68 @@ export async function ingestGithubWebhookBody(
   return { started: true, missionId: mission.id, published };
 }
 
+export async function ingestGitlabWebhookBody(
+  ctx: AimaContext,
+  network: AimaNetwork | null,
+  rawBody: string,
+  options?: {
+    token?: string;
+    secret?: string;
+    teamId?: string;
+    hubTeamId?: string;
+    publishHub?: boolean;
+    startWssWatch?: boolean;
+  },
+): Promise<
+  | { started: false; reason: string }
+  | { started: true; missionId: string; published?: boolean }
+> {
+  const secret =
+    options?.secret?.trim() ??
+    process.env.AIMA_GITLAB_WEBHOOK_SECRET?.trim() ??
+    "";
+  const tokenHeader = options?.token?.trim();
+  if (secret && !verifyGitlabToken(secret, tokenHeader)) {
+    return { started: false, reason: "bad_token" };
+  }
+  const parsed = parseGitlabWebhook(rawBody);
+  if (!parsed.handled) {
+    return { started: false, reason: parsed.reason };
+  }
+  const mission = startMissionFromIntegrationSuggestion(
+    ctx,
+    parsed.suggestedMission,
+    {
+      teamId: options?.teamId,
+      hubTeamId: options?.hubTeamId,
+    },
+  );
+  let published = false;
+  if (options?.publishHub !== false) {
+    const pub = await publishMissionToHub(ctx, mission.id, network);
+    published = pub.published;
+    const snap = buildHubMissionSnapshot(ctx, mission.id);
+    if (snap && network?.isRunning()) {
+      await fanoutMissionSummaryFromSnapshot(network, snap);
+    }
+  }
+  const hubTeamId =
+    options?.hubTeamId?.trim() ||
+    process.env.AIMA_HUB_WSS_TEAM_ID?.trim() ||
+    loadRuntimeHubTeamId(ctx.dataDir);
+  if (options?.startWssWatch !== false && hubTeamId) {
+    const hubUrl =
+      network?.getHubUrl() ?? process.env.AIMA_HUB_URL?.trim();
+    if (hubUrl) {
+      startHubWssWatch({ ctx, hubUrl, teamId: hubTeamId });
+    }
+  }
+  return { started: true, missionId: mission.id, published };
+}
+
+/** @deprecated 使用 startMissionFromIntegrationSuggestion */
+export const startMissionFromGithubSuggestion = startMissionFromIntegrationSuggestion;
+
 function loadRuntimeHubTeamId(dataDir: string): string | undefined {
   return loadRuntimeConfig(dataDir).hubTeamId?.trim();
 }
@@ -106,11 +179,14 @@ export async function pullIntegrationsAndStart(
   const skipped: string[] = [];
   const ackIds: string[] = [];
   for (const item of items) {
-    if (item.source !== "github" || !item.suggestedMission) {
+    if (
+      (item.source !== "github" && item.source !== "gitlab") ||
+      !item.suggestedMission
+    ) {
       skipped.push(item.id);
       continue;
     }
-    const mission = startMissionFromGithubSuggestion(ctx, item.suggestedMission, {
+    const mission = startMissionFromIntegrationSuggestion(ctx, item.suggestedMission, {
       hubTeamId: loadRuntimeHubTeamId(ctx.dataDir),
     });
     await publishMissionToHub(ctx, mission.id, network);

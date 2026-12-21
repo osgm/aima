@@ -1,6 +1,6 @@
 {
   "name": "@aitama/mcp",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "license": "GPL-2.0-only",
   "repository": {
     "type": "git",
@@ -30,7 +30,7 @@
     "test:e2e:p2p": "node --import tsx --test src/e2e-p2p.integration.test.ts"
   },
   "dependencies": {
-    "@aitama/core": "0.0.9",
+    "@aitama/core": "0.0.10",
     "@aitama/network": "0.0.9",
     "@aitama/seed": "0.0.2",
     "@modelcontextprotocol/sdk": "1.12.0",

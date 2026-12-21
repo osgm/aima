@@ -18,6 +18,10 @@ import {
   parseGithubWebhook,
   verifyGithubSignature,
 } from "./webhooks-github.js";
+import {
+  parseGitlabWebhook,
+  verifyGitlabToken,
+} from "./webhooks-gitlab.js";
 
 export type HubServerOptions = {
   authToken?: string | null;
@@ -362,6 +366,25 @@ export function createHubServer(
       if (result.handled) {
         store.enqueueIntegration({
           source: "github",
+          suggestedMission: result.suggestedMission,
+        });
+      }
+      sendJson(res, 200, result);
+      return;
+    }
+
+    if (req.method === "POST" && pathname === "/v1/webhooks/gitlab") {
+      const raw = await readRawBody(req);
+      const secret = process.env.AIMA_GITLAB_WEBHOOK_SECRET?.trim() ?? "";
+      const token = req.headers["x-gitlab-token"];
+      if (!verifyGitlabToken(secret, typeof token === "string" ? token : undefined)) {
+        sendJson(res, 401, { error: "bad_gitlab_token" });
+        return;
+      }
+      const result = parseGitlabWebhook(raw);
+      if (result.handled) {
+        store.enqueueIntegration({
+          source: "gitlab",
           suggestedMission: result.suggestedMission,
         });
       }

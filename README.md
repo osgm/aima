@@ -142,6 +142,7 @@ MCP `env` 示例：`AIMA_HUB_URL`、`AIMA_AUTO_JOIN_NETWORK=true`、`AIMA_PUBLIC
 | **使用者** | **[USER-GUIDE.md](./docs/USER-GUIDE.md)**（安装、场景、排错） |
 | 多宿主安装 | [HOST-SETUP.md](./docs/HOST-SETUP.md)（Cursor / Claude / 通用） |
 | 能力与规划 | [PRODUCT-ROADMAP.md](./docs/PRODUCT-ROADMAP.md) |
+| 局域网双机验收 | [DEMO-LAN.md](./docs/DEMO-LAN.md) |
 | Agent 规则 | [MEMBER-AGENT.md](./docs/MEMBER-AGENT.md) |
 | MCP 工具参数 | [MCP-TOOLS.md](./docs/MCP-TOOLS.md) |
 | Cursor 无人值守 | [CURSOR-EXECUTOR.md](./docs/CURSOR-EXECUTOR.md) |

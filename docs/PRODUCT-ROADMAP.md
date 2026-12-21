@@ -49,7 +49,8 @@
 | 项 | 说明 |
 |----|------|
 | Hub 多副本 + Redis 横向 WSS | 大规模公网 SaaS 形态 |
-| Jira / GitLab Webhook | 与 GitHub 收件箱同模式扩展 |
+| Jira Webhook | 与 GitHub 收件箱同模式 |
+| GitLab Webhook | ✅ `POST /v1/webhooks/gitlab` |
 | 嵌入式 IPFS 全节点 | 仅 CID / sha256 指针规范，不内嵌节点 |
 | 算力市场 / Token 计费 | 非产品主语，见 [DESIGN.md §1.4](./DESIGN.md) |
 

@@ -50,10 +50,11 @@ Lead：`at_hub_team_create` → `at_mission_start` 时在快照中带 `teamId`�
 
 环境变量：`AIMA_HUB_WSS_TEAM_ID` + `AIMA_HUB_URL` 可在 MCP/Worker 启动时自动 `watch`；`AIMA_HUB_WSS_SYNC=0` 关闭落库。配置页可填 **Hub Team UUID**、**mission_summary fanout**、**Gossip 实验**。
 
-### `at_integration_github_start` / `at_integration_inbox_pull`
+### `at_integration_github_start` / `at_integration_gitlab_start` / `at_integration_inbox_pull`
 
-- 本地解析 GitHub Issue Webhook JSON 并 `startMission`（可选 HMAC 验签）。
-- 或从 Hub `GET /v1/integrations/inbox` 批量开 Mission（Worker 设 `AIMA_INTEGRATION_INBOX_POLL=1` 轮询）。
+- GitHub：本地解析 Issue Webhook（`X-Hub-Signature-256` + `AIMA_GITHUB_WEBHOOK_SECRET`）。
+- GitLab：`at_integration_gitlab_start`（`X-Gitlab-Token` + `AIMA_GITLAB_WEBHOOK_SECRET`）。
+- Hub 收件箱：`at_integration_inbox_pull`（GitHub **与 GitLab**；Worker 可设 `AIMA_INTEGRATION_INBOX_POLL=1`）。
 
 ### `at_seed_publish_artifact` / `at_seed_locate` / `at_seed_fetch`
 

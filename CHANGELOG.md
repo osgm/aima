@@ -4,6 +4,18 @@
 
 ## [Unreleased]
 
+## [0.0.14] - 2026-12-21
+
+### Added
+
+- GitLab Issue Webhook：`POST /v1/webhooks/gitlab`、`at_integration_gitlab_start`；收件箱 `source: gitlab`。
+- [DEMO-LAN.md](./docs/DEMO-LAN.md) 局域网双机 + Gossip 验收剧本。
+
+### Changed
+
+- `@aitama/core` **0.0.10** — `parseGitlabWebhook` / `verifyGitlabToken`。
+- `at_integration_inbox_pull` 同时处理 GitHub 与 GitLab 项。
+
 ## [0.0.13] - 2026-12-21
 
 ### Added

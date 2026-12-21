@@ -242,6 +242,35 @@ describe("aima hub", () => {
     });
   });
 
+  it("enqueues gitlab webhook to integration inbox", async () => {
+    const store = new HubStore();
+    const server = createHubServer(store);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const addr = server.address();
+    assert.ok(addr && typeof addr === "object");
+    const base = `http://127.0.0.1:${addr.port}`;
+    const res = await fetch(`${base}/v1/webhooks/gitlab`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        object_kind: "issue",
+        object_attributes: {
+          title: "feat",
+          url: "https://gitlab.example/p/-/issues/2",
+          action: "open",
+        },
+        project: { path_with_namespace: "g/p" },
+      }),
+    });
+    assert.equal(res.status, 200);
+    const inbox = await fetch(`${base}/v1/integrations/inbox`);
+    const data = (await inbox.json()) as { items: { source: string }[] };
+    assert.ok(data.items.some((i) => i.source === "gitlab"));
+    await new Promise<void>((resolve, reject) => {
+      server.close((err) => (err ? reject(err) : resolve()));
+    });
+  });
+
   it("rejects when bearer token mismatch", async () => {
     const store = new HubStore();
     const server = createHubServer(store, { authToken: "secret" });

@@ -71,6 +71,7 @@ import {
 } from "./hub-wss-manager.js";
 import {
   ingestGithubWebhookBody,
+  ingestGitlabWebhookBody,
   pullIntegrationsAndStart,
 } from "./integration-bridge.js";
 import {
@@ -345,6 +346,24 @@ async function main(): Promise<void> {
       publishHub: z.boolean().optional(),
     },
     async (args) => jsonText(await ingestGithubWebhookBody(ctx, network, args.body, args)),
+  );
+
+  server.tool(
+    "at_integration_gitlab_start",
+    "解析 GitLab Issue Webhook JSON 并开 Mission（X-Gitlab-Token 验签）",
+    {
+      body: z.string().describe("原始 JSON 字符串"),
+      token: z
+        .string()
+        .optional()
+        .describe("X-Gitlab-Token 头（或 secret 参数）"),
+      secret: z.string().optional(),
+      teamId: z.string().optional(),
+      hubTeamId: z.string().optional(),
+      publishHub: z.boolean().optional(),
+    },
+    async (args) =>
+      jsonText(await ingestGitlabWebhookBody(ctx, network, args.body, args)),
   );
 
   server.tool(

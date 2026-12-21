@@ -15,12 +15,12 @@
 | NAT | `autoNAT` + `dcutr` | 配置 Hub 入网时客户端启用打洞（仍依赖 Relay 兜底） |
 | 一键本机 | `npm run dev:stack` | 见 [README §跨网](../README.md) |
 
-| H2（进行中） | `@aitama/hub` 0.0.2 | Team `POST /v1/teams` + `join`；Mission `PATCH` + etag；WSS `/v1/teams/{id}/signal`；Seed + `blobs`；GitHub Webhook 草案；Ed25519 可选 `AIMA_HUB_REQUIRE_SIG` |
+| H2（进行中） | `@aitama/hub` 0.0.3+ | Team/Mission/WSS/Seed；`POST /v1/webhooks/github` · **`/v1/webhooks/gitlab`**；`GET /v1/integrations/inbox`；Ed25519 可选 |
 | 客户端 | `@aitama/core` 0.0.7 | `at-identity.json` + `X-AT-*` 签名 |
 | 种子 | `@aitama/seed` 0.0.1 | `publishWorkOrderArtifact`（sha256 CID + Hub mirror） |
 | Gossip | `@aitama/network` | 主题常量 + `AIMA_GOSSIP=1` 占位桥 |
 
-未实现：GossipSub 实装、IPFS 全节点、Hub 多副本 Redis、Jira Webhook、Relay token 签发。
+未实现：IPFS 全节点、Hub 多副本 Redis、Jira Webhook、Relay token 签发。（GossipSub 在 MCP 节点侧 `AIMA_GOSSIP=1`。）
 
 ---
 

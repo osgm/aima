@@ -43,6 +43,11 @@ export {
   verifyGithubSignature,
   type GitHubWebhookResult,
 } from "./integrations/github-webhook.js";
+export {
+  parseGitlabWebhook,
+  verifyGitlabToken,
+  type GitLabWebhookResult,
+} from "./integrations/gitlab-webhook.js";
 export type { AimaErrorCode } from "./errors.js";
 export { depsSatisfied, hasCycle } from "./mission-service.js";
 export {
