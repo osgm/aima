@@ -204,16 +204,20 @@ aima/missions/{missionId}/
 
 ---
 
-## 七、与现有代码差距（透明）
+## 七、实现状态（截至 v1.2）
 
-| 已有 | 待做 |
+| 能力 | 状态 |
 |------|------|
-| `work_order_offer` / `accept` / `work_order_result` | 派发前 **独立握手** 与 `preflight` |
-| `repoRef` 字段、`branch` on complete | **记录空间** 目录规范与 Git 同步 |
-| 局域网优先 + `enableInternet` | 握手失败自动降级下一候选 |
+| `dispatch_handshake` + `at_mission_preflight` | ✅ |
+| `dispatch_auto` 内嵌 preflight、失败换候选人 | ✅ |
+| `.aima/missions/{id}/` + `result.json` | ✅ |
+| `recordSpaceGitRemote` + `at_mission_sync_record_space` | ✅ |
+| P2P `work_order_result` + 记录空间指针 | ✅ |
 
-**联调级缺陷**（应先于 M2.5）：Team invite 跨机、Lead 侧 accept 状态未同步、成员 reject 后难再 offer、mDNS 发现未自动 dial — 详见 [GAP-ANALYSIS.md](./GAP-ANALYSIS.md) §3。
+仍可选增强：Hub 仅存 **CID 索引**、大规模离线补拉 — 见 [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.3 / H2.8。
+
+边缘场景与规模化项见 [GAP-ANALYSIS.md](./GAP-ANALYSIS.md)。
 
 ---
 
-*文档版本：v0.1*
+*文档版本：v1.2*

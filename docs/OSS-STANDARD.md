@@ -9,7 +9,9 @@
 
 | 项 | 状态 | 说明 |
 |----|------|------|
-| README：定位、安装、快速开始 | ✅ | 建议持续与真实阶段对齐 |
+| README：定位、安装、快速开始 | ✅ | 含 5 分钟上手、npm 徽章 |
+| 用户使用手册 | ✅ | [USER-GUIDE.md](./USER-GUIDE.md) |
+| 宿主安装 / 产品路线图 | ✅ | [HOST-SETUP.md](./HOST-SETUP.md)、[PRODUCT-ROADMAP.md](./PRODUCT-ROADMAP.md) |
 | README：徽章 CI | ✅ | `dev` 分支 workflow |
 | LICENSE + NOTICE | ✅ | GPL-2.0 |
 | CHANGELOG | ✅ | [CHANGELOG.md](../CHANGELOG.md) |
@@ -69,8 +71,10 @@
 **待补**：
 
 - [x] `docs/MCP-TOOLS.md`：每个 `at_*` 参数与说明（错误码待统一枚举）。
-- [ ] `docs/ARCHITECTURE.md`：包边界与依赖图（可链 FLOWS §6）。
-- [ ] 英文 `README.en.md` 或 README 顶部 5 行英文摘要。
+- [x] `docs/ARCHITECTURE.md`：包边界摘要（可扩展依赖图）。
+- [x] `docs/USER-GUIDE.md` / `HOST-SETUP.md` / `PRODUCT-ROADMAP.md`。
+- [ ] 英文 `README.en.md` 或完整英文手册。
+- [ ] `RELEASE-CHECKLIST.md` 发版时执行勾选 — 见 [RELEASE-CHECKLIST.md](./RELEASE-CHECKLIST.md)。
 
 ---
 
@@ -98,7 +102,7 @@
 
 | 优先级 | 内容 | 文档 |
 |--------|------|------|
-| **P0** | Team 跨机、Lead accept、reject 再派、dial | ✅ 基础已实现，README 双机步骤待补 |
+| **P0** | Team 跨机、Lead accept、reject 再派、dial | ✅；步骤见 README / USER-GUIDE §7 |
 | **P1** | handshake + 记录空间 | DISPATCH-AND-RESULTS |
 | **P2** | 单测覆盖 `mission-service` 状态机、网络消息解析 | GAP §7.4 |
 | **P3** | GossipSub 或设计降级说明 | DESIGN §6 |

@@ -1,8 +1,9 @@
 # 待开发与实现缺口（GAP）
 
-> **状态（v1.1）**：日常联调与成员 Worker 主路径已齐；下文为规模化与 Hub 增强项。
+> **状态（v1.2）**：日常联调与成员 Worker 主路径已齐；下文为规模化与 Hub 增强项。
 
-**基线**：`dev` 分支；`@aitama/mcp` 0.0.7+；libp2p TCP + mDNS + `/aima/1.0.0` + 可选 Hub。
+**基线**：`dev` 分支；`@aitama/mcp` **0.0.11+**；libp2p TCP + mDNS + `/aima/1.0.0` + 可选 Hub。  
+**用户文档**：[USER-GUIDE.md](./USER-GUIDE.md)、[PRODUCT-ROADMAP.md](./PRODUCT-ROADMAP.md)、[HOST-SETUP.md](./HOST-SETUP.md)。
 
 ---
 
@@ -19,7 +20,8 @@
 | GossipSub / 子协议 | 骨架 | `AIMA_GOSSIP=1` 占位；单播仍默认 |
 | 应用层签名 | H2 | Ed25519 Hub `X-AT-*`；P2P 仍 Noise |
 | 测试 | ~88% | 单测 + 双库 E2E + P2P E2E（mDNS + 直拨回退、`AIMA_SKIP_P2P_E2E`） |
-| 发布 | ✅ | npm `@aitama/core@0.0.6` / `network@0.0.5` / `mcp@0.0.8` |
+| 发布 | ✅ | npm `@aitama/core@0.0.9` / `network@0.0.7` / `mcp@0.0.11`（以 registry 为准） |
+| 产品文档 | ~85% | USER-GUIDE / HOST-SETUP / PRODUCT-ROADMAP；英文手册待补 |
 
 ---
 
@@ -39,9 +41,12 @@
 | 项 | 说明 |
 |----|------|
 | GossipSub 实装、IPFS 节点 | [ROADMAP-PHASE-H2.md](./ROADMAP-PHASE-H2.md) H2.8 |
+| H2.3 Seed blob 闭环验收 | Hub `PUT/GET` + 客户端 locate |
 | Jira Webhook、Hub Redis 扩展 | H2 后期 |
 | Executor 各 Host SDK 二进制 | [EXECUTOR-SDK.md](./EXECUTOR-SDK.md) |
-| MCP Registry 上架 | 清单见 `registry/mcp-server.json` |
+| MCP Registry 正式上架 | 清单见 `registry/mcp-server.json` |
+| 公开 `AimaError` 错误码表 | MCP 已 `[code]`，文档枚举待生成 |
+| 英文 README / USER-GUIDE | [OSS-STANDARD.md](./OSS-STANDARD.md) §1 |
 
 ---
 
@@ -56,4 +61,4 @@ Gossip 实装 / IPFS / Registry 上架      按需
 
 ---
 
-*GAP v1.1 — 与当前 `dev` 源码同步*
+*GAP v1.2 — 与当前 `dev` 源码同步*

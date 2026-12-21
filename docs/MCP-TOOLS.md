@@ -155,11 +155,17 @@ Lead：`at_hub_team_create` → `at_mission_start` 时在快照中带 `teamId`�
 
 ### `at_mission_start`
 
-| 参数 | `intent`（必填）、`title?`、`acceptance?[]`、`repoRef?`、`team?`（邀请码或 UUID） |
+| 参数 | `intent`（必填）、`title?`、`acceptance?[]`、`repoRef?`、`recordSpaceGitRemote?`（Mission 记录仓 Git URL）、`team?`（邀请码或 UUID） |
 
 本机为 **Lead**。状态 `planning`。若编组 **designatedLeadMode** 且本机不在 `leadPeerIds`，调用失败（`dispatch_forbidden`）。
 
 **未绑编组**：不传 `team` 时与原先一致，任意节点可随时起 Mission（非编组范围）。
+
+### `at_mission_plan`
+
+| 参数 | `missionId`、`workOrders[]` |
+
+仅 **校验** 工单板 JSON（不写库）。适合大模型生成计划后先 dry-run，再 `apply_plan`。
 
 ### `at_mission_apply_plan`
 
@@ -217,6 +223,18 @@ Lead 自动选人并派发。
 从本机 `.aima/missions/{missionId}/results/{workOrderId}/result.json` 读取归档。
 
 | 参数 | `missionId`、`workOrderId` |
+
+### `at_mission_sync_record_space`
+
+对配置了 `recordSpaceGitRemote` 的 Mission 执行 Git **pull/push** 记录仓。
+
+| 参数 | `missionId` |
+
+### `at_mission_redispatch_stale`
+
+先将超时工单 `check_stale` 标为 `failed`，再把失败工单重置为 `planned` 便于重派。
+
+| 参数 | `missionId`、`staleMinutes?`（默认 30） |
 
 ### `at_mission_plan_and_dispatch`
 
